@@ -28,5 +28,10 @@
   "label": "Cinéma, séries & BD",
   "emoji": "🎬",
   "count": 106
+ },
+ "musique": {
+  "label": "Musique",
+  "emoji": "🎸",
+  "count": 79
  }
 }
