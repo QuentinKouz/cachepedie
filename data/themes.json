@@ -63,5 +63,10 @@
   "label": "Jeux vidéo & jeux",
   "emoji": "🎮",
   "count": 87
+ },
+ "litterature": {
+  "label": "Littérature",
+  "emoji": "📚",
+  "count": 62
  }
 }
