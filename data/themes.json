@@ -3,5 +3,10 @@
   "label": "Animaux",
   "emoji": "🦊",
   "count": 102
+ },
+ "geographie": {
+  "label": "Pays & villes",
+  "emoji": "🌍",
+  "count": 128
  }
 }
