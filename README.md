@@ -8,7 +8,7 @@ Jeu de devinette : un article Wikipédia (en français) est caché, il faut retr
 - **Pluriels et féminins acceptés** (cheval → chevaux, lion → lionne, acteur → actrice…).
 - **Verbes à l'infinitif** : « être » dévoile est, sont, était, fut, sera… (mini-conjugueur dans `conj.js`).
 - **Survol d'une case noire** : nombre de lettres.
-- **Coups de pouce** : dévoiler un mot, définition courte, initiales du titre, image floutée, et la solution en dernier recours.
+- **Coups de pouce payés en points** : chaque mot trouvé rapporte ⭐ 1 point (2 pour 7 lettres et plus) ; dévoiler un mot 3 ⭐, définition 6 ⭐, image floutée 10 ⭐, initiales du titre 15 ⭐, solution 20 ⭐ (gratuite après 50 essais).
 - **Défier un ami** : le lien contient l'article (`#theme-numéro`), ton pote joue le même.
 
 Tout tourne dans le navigateur : aucune requête pendant la partie, les essais sont instantanés.

@@ -5,8 +5,10 @@
 // ---------------------------------------------------------------- réglages
 const NEAR_MIN = 0.33;     // similarité minimale pour afficher un mot proche dans une case
 const SHOW_HEAT_MIN = 0.2;  // en dessous, la jauge de chaleur reste vide
-// nombre d'essais avant de débloquer chaque aide ; « dévoiler un mot » revient tous les `wordEvery` essais
-const UNLOCK = { word: 10, wordEvery: 5, desc: 15, image: 25, letter: 35, solution: 40 };
+// Points : chaque mot trouvé rapporte 1 ⭐ (2 s'il fait 7 lettres ou plus) ; les aides coûtent des points.
+const COST = { word: 3, desc: 6, image: 10, letter: 15, solution: 20 };
+const FREE_SOLUTION_AFTER = 50; // la solution devient gratuite après ce nombre d'essais
+const wordPoints = (w) => (w.length >= 7 ? 2 : 1);
 const STOP = new Set((
   "le la les l un une des de du d et ou à au aux en dans par pour sur avec sans sous " +
   "qui que qu quoi dont où ce cet cette ces c se s sa son ses il elle ils elles on " +
@@ -215,6 +217,7 @@ const Game = {
   build() {
     this.groups = new Map(); this.guesses = []; this.hintsUsed = 0; this.hintSet = new Set();
     this.typed = []; this.typedPos = 0; this.draft = "";
+    this.earned = 0; this.spent = 0;
     this.done = false; this.solved = false; this.givenWords = [];
     $("#sheet").classList.remove("solved");
     $("#hint-out").innerHTML = ""; $("#feedback").textContent = "";
@@ -295,6 +298,7 @@ const Game = {
     const g = this.groups.get(key);
     if (!g || g.found) return 0;
     g.found = true;
+    if (guessWord) this.earned += wordPoints(g.sample); // mot trouvé par le joueur (pas par une aide)
     for (const el of g.tokens) {
       el.className = "w found" + (silent ? "" : " flash");
       el.textContent = el._word;
@@ -414,36 +418,43 @@ const Game = {
     $("#progress-bar").style.width = (this.done ? 100 : pct) + "%";
     $("#progress").textContent = this.done ? (this.solved ? "Trouvé !" : "Solution affichée")
       : `${pct} % du texte dévoilé`;
-    $("#hint-count").textContent = this.hintsUsed ? `${this.hintsUsed} utilisé${this.hintsUsed > 1 ? "s" : ""}` : "";
     this.updateHints();
   },
 
-  /** Nombre d'essais nécessaires pour débloquer chaque aide. */
-  unlockAt(kind) {
-    if (kind === "word") return UNLOCK.word + UNLOCK.wordEvery * this.givenWords.length;
-    return UNLOCK[kind];
+  get points() { return this.earned - this.spent; },
+  /** Prix d'une aide ; la solution devient gratuite après FREE_SOLUTION_AFTER essais. */
+  costOf(kind) {
+    if (kind === "solution" && this.guesses.length >= FREE_SOLUTION_AFTER) return 0;
+    return COST[kind];
   },
+  canAfford(kind) { return this.points >= this.costOf(kind); },
+
   updateHints() {
-    const n = this.guesses.length;
-    const plural = (k) => `${k} essai${k > 1 ? "s" : ""}`;
+    const pts = this.points;
+    const gained = this._lastPts !== undefined && pts > this._lastPts;
+    this._lastPts = pts;
+    $("#hint-count").innerHTML = `<span class="points${gained ? " bump" : ""}" title="1 ⭐ par mot trouvé, 2 ⭐ pour un mot de 7 lettres ou plus">⭐ ${pts} point${pts > 1 ? "s" : ""}</span>`;
     document.querySelectorAll(".hint").forEach((b) => {
       const kind = b.dataset.hint;
       const desc = b.querySelector("span");
       if (!b.dataset.desc) b.dataset.desc = desc.textContent;
-      const left = this.unlockAt(kind) - n;
+      const cost = this.costOf(kind);
       const used = kind !== "word" && this.hintSet.has(kind);
-      const locked = !this.done && !used && left > 0;
+      const locked = !this.done && !used && pts < cost;
       b.classList.toggle("locked", locked);
       b.disabled = this.done || used || locked;
       desc.className = locked ? "lock" : "";
-      desc.textContent = locked ? `dans ${plural(left)}` : b.dataset.desc;
+      desc.textContent = used ? "utilisé" : locked ? `${cost} ⭐ · il t'en manque ${cost - pts}` : `${b.dataset.desc} · ${cost} ⭐`;
     });
     const sol = $("#btn-solution");
-    const left = UNLOCK.solution - n;
-    const locked = !this.done && left > 0;
+    const cost = this.costOf("solution");
+    const locked = !this.done && pts < cost;
+    const free = FREE_SOLUTION_AFTER - this.guesses.length;
     sol.classList.toggle("locked", locked);
     sol.disabled = this.done || locked;
-    sol.textContent = locked ? `🔒 Solution dans ${plural(left)}` : "Voir la solution";
+    sol.textContent = !locked
+      ? `Voir la solution${cost ? ` · ${cost} ⭐` : ""}`
+      : `🔒 Solution : ${cost} ⭐ (ou gratuite dans ${free} essai${free > 1 ? "s" : ""})`;
   },
 
   checkWin(silent) {
@@ -501,7 +512,7 @@ const Game = {
 
   useHint(kind, silent) {
     if (this.done && !silent) return;
-    if (!silent && this.guesses.length < this.unlockAt(kind)) return; // aide encore verrouillée
+    if (!silent && !this.canAfford(kind)) return; // pas assez de points
     const out = $("#hint-out");
     const add = (html) => { const p = document.createElement("p"); p.innerHTML = html; out.append(p); };
     const a = this.art;
@@ -522,6 +533,7 @@ const Game = {
     } else {
       if (this.hintSet.has(kind)) return;
       this.hintSet.add(kind);
+      this.spent += COST[kind];
       document.querySelector(`.hint[data-hint="${kind}"]`).disabled = true;
       if (kind === "desc") add(`<b>Définition :</b> ${a.desc ? escapeHtml(a.desc) : "<i>aucune description disponible</i>"}`);
       if (kind === "letter") {
@@ -542,6 +554,7 @@ const Game = {
     this.reveal(g.key, null, silent);
     g.tokens.forEach((el) => el.classList.add("given"));
     this.givenWords.push(g.key);
+    this.spent += COST.word;
     this.hintsUsed++;
   },
 
@@ -599,7 +612,8 @@ const Game = {
     document.querySelectorAll(".hint").forEach((b) => b.addEventListener("click", () => this.useHint(b.dataset.hint)));
     $("#hint-out").addEventListener("click", (e) => { if (e.target.matches("img.blurred")) e.target.classList.remove("blurred"); });
     $("#btn-solution").addEventListener("click", () => {
-      if (confirm("Afficher la solution ? La partie sera terminée.")) this.giveUp();
+      if (!this.canAfford("solution")) return;
+      if (confirm("Afficher la solution ? La partie sera terminée.")) { this.spent += this.costOf("solution"); this.giveUp(); }
     });
     $("#btn-new").addEventListener("click", () => this.start());
     $("#win-next").addEventListener("click", () => { $("#dlg-win").close(); this.start(); });

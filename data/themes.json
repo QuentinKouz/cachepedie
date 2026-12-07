@@ -88,5 +88,10 @@
   "label": "Dessins animés & BD",
   "emoji": "📺",
   "count": 98
+ },
+ "marques": {
+  "label": "Marques & entreprises",
+  "emoji": "🏷️",
+  "count": 20
  }
 }

@@ -269,3 +269,6 @@ dialog form { margin-top: 12px; text-align: center; }
 .hint.locked b::before { content: "🔒 "; }
 .hint.locked span.lock { color: var(--accent); font-weight: 600; }
 .danger.locked { cursor: not-allowed; }
+.points { font-weight: 700; color: var(--ink); background: color-mix(in srgb, #f3c94b 30%, transparent); padding: 2px 9px; border-radius: 999px; font-size: 13px; }
+.points.bump { animation: bump .5s; }
+@keyframes bump { 40% { transform: scale(1.25); } }
