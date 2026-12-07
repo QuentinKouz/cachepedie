@@ -12,12 +12,12 @@
  "histoire": {
   "label": "Personnages historiques",
   "emoji": "👑",
-  "count": 105
+  "count": 106
  },
  "sciences": {
   "label": "Sciences",
   "emoji": "🔬",
-  "count": 91
+  "count": 92
  },
  "corps": {
   "label": "Corps humain & santé",
@@ -27,12 +27,12 @@
  "cinema": {
   "label": "Cinéma, séries & BD",
   "emoji": "🎬",
-  "count": 106
+  "count": 107
  },
  "musique": {
   "label": "Musique",
   "emoji": "🎸",
-  "count": 79
+  "count": 80
  },
  "sport": {
   "label": "Sport",
@@ -42,7 +42,7 @@
  "cuisine": {
   "label": "Cuisine",
   "emoji": "🥐",
-  "count": 99
+  "count": 102
  },
  "monuments": {
   "label": "Monuments & lieux",
@@ -68,5 +68,10 @@
   "label": "Littérature",
   "emoji": "📚",
   "count": 62
+ },
+ "celebrites": {
+  "label": "Célébrités",
+  "emoji": "⭐",
+  "count": 99
  }
 }

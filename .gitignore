@@ -1,4 +1,4 @@
-tools/build.log
+tools/*.log
 *.vec
 *.vec.gz
 __pycache__/
