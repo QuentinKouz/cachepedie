@@ -8,9 +8,9 @@ const SHOW_HEAT_MIN = 0.2;  // en dessous, la jauge de chaleur reste vide
 // nombre d'essais avant de débloquer chaque aide ; « dévoiler un mot » revient tous les `wordEvery` essais
 const UNLOCK = { word: 10, wordEvery: 5, desc: 15, image: 25, letter: 35, solution: 40 };
 const STOP = new Set((
-  "le la les l un une des de du d et ou à a au aux en dans par pour sur avec sans sous " +
-  "qui que qu quoi dont où ce cet cette ces c se s sa son ses il elle ils elles on est sont " +
-  "ont été être ne n pas plus y lui leur leurs eux nous vous je j tu me m te t mais donc car ni " +
+  "le la les l un une des de du d et ou à au aux en dans par pour sur avec sans sous " +
+  "qui que qu quoi dont où ce cet cette ces c se s sa son ses il elle ils elles on " +
+  "ne n pas plus y lui leur leurs eux nous vous je j tu me m te t mais donc car ni " +
   "comme si entre vers chez lors très aussi ainsi tout tous toute toutes même mêmes autre autres"
 ).split(" "));
 
@@ -319,6 +319,14 @@ const Game = {
       const entry = { word: lw, hits: 0, heat: null, n: this.guesses.length + 1 };
       if (g && !g.found) entry.hits = this.reveal(key, lw, silent);
       else if (g && g.found) entry.hits = g.tokens.length;
+      // verbe à l'infinitif : dévoile aussi toutes ses formes conjuguées (être → est, sont, était, fut…)
+      const conj = this.conjugatedForms(lw);
+      if (conj) {
+        for (const cg of this.groups.values()) {
+          if (cg.found || cg === g) continue;
+          if (cg.tokens.some((el) => conj.has(fold(el._word)))) entry.hits += this.reveal(cg.key, lw, silent);
+        }
+      }
       const known = this.applyNear(lw, entry);
       if (!entry.hits && !known && Vec.ready) {
         if (!silent) this.feedback(`« ${word} » : mot inconnu.`, "bad");
@@ -328,11 +336,24 @@ const Game = {
       if (!silent) {
         if (entry.hits) this.feedback(`« ${word} » : ${entry.hits} occurrence${entry.hits > 1 ? "s" : ""} trouvée${entry.hits > 1 ? "s" : ""} !`, "good");
         else this.feedback(`« ${word} » n'est pas dans le texte${entry.heat >= 0.45 ? ", mais tu chauffes 🔥" : ""}.`);
-        if (entry.hits) this.scrollTo(g.tokens[0]);
+        const first = document.querySelector(".w.flash");
+        if (entry.hits && first) this.scrollTo(first);
       }
     }
     if (!silent) { this.renderHistory(); this.updateProgress(); this.save(); }
     this.checkWin(silent);
+  },
+
+  /** Formes conjuguées si `word` est un verbe à l'infinitif connu, sinon null.
+      Garde-fou : au moins 4 formes générées doivent exister dans le vocabulaire (évite rocher → roche). */
+  conjugatedForms(word) {
+    const forms = CONJ.forms(word, fold);
+    if (!forms) return null;
+    if (["être", "avoir", "aller", "faire", "dire", "voir"].includes(word)) return forms;
+    if (!Vec.ready) return null;
+    let n = 0;
+    for (const f of forms) if (f !== fold(word) && Vec.folded.has(f) && ++n >= 4) return forms;
+    return null;
   },
 
   feedback(msg, cls = "") { const f = $("#feedback"); f.textContent = msg; f.className = "feedback " + cls; },

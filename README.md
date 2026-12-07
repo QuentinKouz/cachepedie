@@ -6,6 +6,7 @@ Jeu de devinette : un article Wikipédia (en français) est caché, il faut retr
 - **Autant de parties que tu veux**, pas une seule par jour.
 - **Proximité sémantique** : un mot absent du texte s'affiche dans les cases des mots au sens proche (vecteurs fastText français), avec une couleur qui chauffe.
 - **Pluriels et féminins acceptés** (cheval → chevaux, lion → lionne, acteur → actrice…).
+- **Verbes à l'infinitif** : « être » dévoile est, sont, était, fut, sera… (mini-conjugueur dans `conj.js`).
 - **Survol d'une case noire** : nombre de lettres.
 - **Coups de pouce** : dévoiler un mot, définition courte, initiales du titre, image floutée, et la solution en dernier recours.
 - **Défier un ami** : le lien contient l'article (`#theme-numéro`), ton pote joue le même.

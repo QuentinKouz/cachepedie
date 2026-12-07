@@ -83,5 +83,10 @@
   "label": "Espace",
   "emoji": "🚀",
   "count": 87
+ },
+ "animation": {
+  "label": "Dessins animés & BD",
+  "emoji": "📺",
+  "count": 58
  }
 }
