@@ -73,5 +73,10 @@
   "label": "Célébrités",
   "emoji": "⭐",
   "count": 182
+ },
+ "france": {
+  "label": "France",
+  "emoji": "🇫🇷",
+  "count": 93
  }
 }
