@@ -104,6 +104,7 @@ const dot = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] 
 const Game = {
   themes: {}, cache: {}, themeKey: "tout", art: null, artId: "",
   groups: new Map(),   // familyKey → { key, sample, tokens:[el], found, best:{word,sim}, vec, inTitle }
+  typed: [], typedPos: 0, draft: "",
   guesses: [], hintsUsed: 0, hintSet: new Set(), done: false, solved: false, sortByHeat: false,
 
   async init() {
@@ -178,6 +179,7 @@ const Game = {
       for (const k of saved.revealed || []) this.giveWord(this.groups.get(k), true);
       if (saved.gaveUp) this.giveUp(true);
       this.restoring = false;
+      this.typed = [...saved.guesses]; this.typedPos = this.typed.length;
       this.renderHistory();
       this.updateProgress();
     }
@@ -187,6 +189,7 @@ const Game = {
 
   build() {
     this.groups = new Map(); this.guesses = []; this.hintsUsed = 0; this.hintSet = new Set();
+    this.typed = []; this.typedPos = 0; this.draft = "";
     this.done = false; this.solved = false; this.givenWords = [];
     $("#sheet").classList.remove("solved");
     $("#hint-out").innerHTML = ""; $("#feedback").textContent = "";
@@ -480,7 +483,23 @@ const Game = {
       const inp = $("#guess-input");
       const v = inp.value.trim();
       inp.value = "";
-      if (v) this.guess(v);
+      if (v) {
+        if (this.typed[this.typed.length - 1] !== v) this.typed.push(v);
+        this.typedPos = this.typed.length;
+        this.guess(v);
+      }
+    });
+    // ↑ / ↓ : parcourir les mots déjà tapés, comme dans un terminal
+    $("#guess-input").addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+      if (!this.typed.length) return;
+      e.preventDefault();
+      const inp = e.currentTarget;
+      if (this.typedPos === this.typed.length) this.draft = inp.value;
+      this.typedPos = Math.max(0, Math.min(this.typed.length, this.typedPos + (e.key === "ArrowUp" ? -1 : 1)));
+      inp.value = this.typedPos === this.typed.length ? (this.draft || "") : this.typed[this.typedPos];
+      const end = inp.value.length;
+      requestAnimationFrame(() => inp.setSelectionRange(end, end));
     });
     $("#theme-chips").addEventListener("click", (e) => {
       const c = e.target.closest(".chip"); if (!c) return;
