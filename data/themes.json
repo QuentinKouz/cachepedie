@@ -48,5 +48,10 @@
   "label": "Monuments & lieux",
   "emoji": "🗼",
   "count": 78
+ },
+ "mythologie": {
+  "label": "Mythes & légendes",
+  "emoji": "⚡",
+  "count": 84
  }
 }
