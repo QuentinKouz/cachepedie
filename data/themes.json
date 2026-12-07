@@ -43,5 +43,10 @@
   "label": "Cuisine",
   "emoji": "🥐",
   "count": 99
+ },
+ "monuments": {
+  "label": "Monuments & lieux",
+  "emoji": "🗼",
+  "count": 78
  }
 }
