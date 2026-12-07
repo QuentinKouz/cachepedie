@@ -1,23 +1,13 @@
 "use strict";
-/* Rooms de duel en pair-à-pair (PeerJS / WebRTC, sans serveur à nous).
+/* Rooms de duel, relayées par un broker MQTT public (WebSocket sécurisé) : ça passe sur tous
+   les réseaux (4G, box, wifi public), sans connexion directe entre appareils.
    L'hôte fait autorité : il garde la liste des joueurs, lance les manches, calcule les scores
-   et relaie l'état à tout le monde. Chaque joueur joue l'article en local. */
+   et diffuse l'état à tout le monde. Chaque joueur joue l'article en local. */
 
 const Duel = (() => {
-  const PREFIX = "cachepedie-duel-";
-  const PEER_SRC = "https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js";
-  // plusieurs serveurs STUN + relais TURN : indispensable quand les joueurs sont sur des réseaux différents (4G, box…)
-  const PEER_OPTS = {
-    debug: 0,
-    config: {
-      iceServers: [
-        { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302", "stun:stun.cloudflare.com:3478"] },
-        { urls: ["turn:eu-0.turn.peerjs.com:3478", "turn:us-0.turn.peerjs.com:3478"], username: "peerjs", credential: "peerjsp" },
-      ],
-      sdpSemantics: "unified-plan",
-    },
-  };
-  const JOIN_TIMEOUT = 15000;
+  const MQTT_SRC = "https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js";
+  const BROKERS = ["wss://broker.emqx.io:8084/mqtt", "wss://broker.hivemq.com:8884/mqtt"];
+  const ROOT = "cachepedie/duel/v1/";
   const MODES = {
     stop: { label: "Premier qui trouve gagne", grace: 0 },
     g30: { label: "30 s de grâce après le 1er", grace: 30 },
@@ -27,23 +17,23 @@ const Duel = (() => {
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
-  let peer = null, isHost = false, code = null, myId = null, myName = "";
-  const conns = new Map();         // hôte : id → connexion
-  let hostConn = null;             // invité : connexion vers l'hôte
+  let client = null, isHost = false, code = null, myId = null, myName = "", base = "";
   let players = {};                // id → { name, score, pct, n, solved, ms, gained }
-  let round = null;                // { no, theme, idx, mode, state: "play" | "grace" | "over", graceEnds }
-  let localStart = 0, tick = null, graceTimer = null, lastSent = 0, sendTimer = null;
+  const gone = {};                 // joueurs déconnectés : on garde leur score s'ils reviennent
+  let round = null;                // { no, theme, idx, mode, state: "play" | "grace" | "over", graceEnds, mystery }
+  let localStart = 0, tick = null, graceTimer = null, lastSent = 0, sendTimer = null, hostLostTimer = null;
   const usedArticles = new Set();
 
   // ------------------------------------------------------------ utilitaires
-  function loadPeer() {
-    if (window.Peer) return Promise.resolve();
+  function loadMqtt() {
+    if (window.mqtt) return Promise.resolve();
     return new Promise((ok, ko) => {
       const s = document.createElement("script");
-      s.src = PEER_SRC; s.onload = ok; s.onerror = () => ko(new Error("Impossible de charger PeerJS"));
+      s.src = MQTT_SRC; s.onload = ok; s.onerror = () => ko(new Error("Impossible de charger le module réseau"));
       document.head.append(s);
     });
   }
+  const rid = () => Math.random().toString(36).slice(2, 10);
   const newCode = () => Array.from({ length: 4 }, () => "ABCDEFGHJKLMNPQRSTUVWXYZ"[(Math.random() * 24) | 0]).join("");
   const fmt = (ms) => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
   const inviteUrl = () => `${location.origin}${location.pathname}?duel=${code}`;
@@ -55,83 +45,127 @@ const Duel = (() => {
     return n;
   }
 
+  /** Connexion au broker n° i ; résout quand on est connecté, rejette au bout de 8 s. */
+  function connect(i, will) {
+    return new Promise((ok, ko) => {
+      const c = window.mqtt.connect(BROKERS[i], {
+        clientId: "cpd_" + myId, keepalive: 20, reconnectPeriod: 2000, connectTimeout: 8000, clean: true, will,
+      });
+      const t = setTimeout(() => { c.end(true); ko(new Error("timeout")); }, 8000);
+      c.once("connect", () => { clearTimeout(t); ok(c); });
+    });
+  }
+  const pub = (topic, msg, opts = {}) => client?.publish(base + topic, msg == null ? "" : JSON.stringify(msg), { qos: 1, ...opts });
+  /** Lit le message retenu « meta » de la room (null si la room n'existe pas). */
+  function readMeta(c, b, wait = 2500) {
+    return new Promise((ok) => {
+      const topic = b + "meta";
+      const t = setTimeout(() => { c.removeListener("message", on); c.unsubscribe(topic); ok(null); }, wait);
+      const on = (tp, buf) => {
+        if (tp !== topic) return;
+        clearTimeout(t); c.removeListener("message", on); c.unsubscribe(topic);
+        try { ok(buf.length ? JSON.parse(buf.toString()) : null); } catch { ok(null); }
+      };
+      c.on("message", on);
+      c.subscribe(topic, { qos: 1 });
+    });
+  }
+
   // ------------------------------------------------------------ réseau
-  function sendAll(msg) { for (const c of conns.values()) if (c.open) c.send(msg); }
-  function toHost(msg) { if (isHost) handleHost(myId, msg); else if (hostConn?.open) hostConn.send(msg); }
+  function sendAll(msg) { pub("all", msg); }
+  function sendTo(id, msg) { pub("all", { ...msg, to: id }); }
+  function toHost(msg) { if (isHost) handleHost(myId, msg); else pub("host", { ...msg, from: myId }); }
   let stateTimer = null;
   function broadcastState() {
     if (!isHost) return;
     clearTimeout(stateTimer);
-    stateTimer = setTimeout(() => { sendAll({ t: "state", players, round }); render(); }, 120);
+    stateTimer = setTimeout(() => { sendAll({ t: "state", players, round }); render(); }, 150);
   }
 
   async function create() {
     const name = getName(); if (!name) return;
     setError("Création de la room…");
-    try { await loadPeer(); } catch (e) { setError(e.message); return; }
-    const tryOpen = (attempt) => {
-      code = newCode();
-      peer = new window.Peer(PREFIX + code, PEER_OPTS);
-      peer.on("open", (id) => {
-        isHost = true; myId = id; myName = name;
-        players = { [id]: { name, score: 0, pct: 0, n: 0, solved: false, ms: null, gained: 0 } };
-        peer.on("connection", (c) => {
-          c.on("data", (m) => handleHost(c.peer, m));
-          c.on("open", () => conns.set(c.peer, c));
-          c.on("close", () => { conns.delete(c.peer); delete players[c.peer]; broadcastState(); maybeEndRound(); });
-        });
-        enterRoom();
+    try { await loadMqtt(); } catch (e) { setError(e.message); return; }
+    myId = rid(); myName = name;
+    for (let i = 0; i < BROKERS.length; i++) {
+      const c0 = newCode(), b = ROOT + c0 + "/";
+      try {
+        // si l'hôte disparaît sans prévenir, le broker efface la fiche de la room
+        client = await connect(i, { topic: b + "meta", payload: "", retain: true, qos: 1 });
+      } catch { setError("Serveur occupé, j'essaie un autre…"); continue; }
+      code = c0; base = b; isHost = true;
+      players = { [myId]: { name, score: 0, pct: 0, n: 0, solved: false, ms: null, gained: 0 } };
+      const announce = () => pub("meta", { host: myId, at: Date.now() }, { retain: true });
+      client.on("connect", () => { if (code) { announce(); broadcastState(); } }); // reconnexion
+      client.on("message", (tp, buf) => {
+        if (tp !== base + "host" || !buf.length) return;
+        let m; try { m = JSON.parse(buf.toString()); } catch { return; }
+        if (m.from) handleHost(m.from, m);
       });
-      peer.on("error", (e) => {
-        if (e.type === "unavailable-id" && attempt < 4) { peer.destroy(); tryOpen(attempt + 1); return; }
-        setError("Erreur réseau : " + (e.type || e.message));
-      });
-    };
-    tryOpen(0);
+      client.subscribe(base + "host", { qos: 1 });
+      announce();
+      enterRoom();
+      return;
+    }
+    setError("Impossible de joindre le serveur de duel. Réessaie dans un instant.");
   }
 
-  let joinTimer = null;
-  async function join(c, attempt = 0) {
+  async function join(c) {
     const name = getName(); if (!name) return;
     c = (c || $("#duel-code").value || "").trim().toUpperCase();
     if (!/^[A-Z]{4}$/.test(c)) { setError("Le code fait 4 lettres."); return; }
-    clearTimeout(joinTimer);
-    try { peer?.destroy(); } catch { /* */ }
-    setError(attempt ? "Nouvel essai de connexion…" : "Chargement…");
-    try { await loadPeer(); } catch (e) { setError(e.message); return; }
-    setError("Connexion au serveur…");
-    peer = new window.Peer(PEER_OPTS);
-    let opened = false;
-    const fail = (msg) => { clearTimeout(joinTimer); try { peer?.destroy(); } catch { /* */ } peer = null; setError(msg); };
-    joinTimer = setTimeout(() => {
-      if (opened) return;
-      if (attempt < 1) { join(c, attempt + 1); return; }
-      fail("La connexion n'aboutit pas. Vérifie que l'hôte a toujours la page ouverte (onglet au premier plan), ou essaie en wifi plutôt qu'en 4G.");
-    }, JOIN_TIMEOUT);
-    peer.on("open", (id) => {
-      myId = id; myName = name;
+    try { client?.end(true); } catch { /* */ }
+    setError("Chargement…");
+    try { await loadMqtt(); } catch (e) { setError(e.message); return; }
+    myId = rid(); myName = name;
+    const b = ROOT + c + "/";
+    for (let i = 0; i < BROKERS.length; i++) {
+      setError(i ? "Recherche de la room sur un autre serveur…" : "Recherche de la room…");
+      let cl;
+      try { cl = await connect(i, { topic: b + "host", payload: JSON.stringify({ t: "bye", from: myId }), qos: 1 }); }
+      catch { continue; }
+      const meta = await readMeta(cl, b);
+      if (!meta) { cl.end(true); continue; }
+      // room trouvée
+      client = cl; base = b; code = c; isHost = false;
       setError("Connexion à l'hôte…");
-      hostConn = peer.connect(PREFIX + c, { reliable: true });
-      hostConn.on("open", () => {
-        opened = true; clearTimeout(joinTimer);
-        code = c; isHost = false;
-        hostConn.send({ t: "hello", name }); enterRoom();
+      let welcomed = false;
+      const welcomeTimer = setTimeout(() => {
+        if (welcomed) return;
+        setError("L'hôte ne répond pas (page fermée ou téléphone en veille ?).");
+        client.end(true); client = null; code = null;
+      }, 10000);
+      client.on("message", (tp, buf) => {
+        let m = null; try { m = buf.length ? JSON.parse(buf.toString()) : null; } catch { return; }
+        if (tp === base + "meta") return onMeta(m);
+        if (tp !== base + "all" || !m) return;
+        if (m.to && m.to !== myId) return;
+        if (m.t === "welcome") { if (!welcomed) { welcomed = true; clearTimeout(welcomeTimer); enterRoom(); } return; }
+        handleClient(m);
       });
-      hostConn.on("data", handleClient);
-      hostConn.on("close", () => { if (opened) { window.toast?.("L'hôte a quitté la room"); leave(true); } });
-      hostConn.on("iceStateChanged", (st) => { if (st === "failed" && !opened) fail("Connexion directe impossible entre vos réseaux. Essayez tous en wifi, ou change d'hôte."); });
-    });
-    peer.on("error", (e) => {
-      if (opened) return;
-      if (e.type === "peer-unavailable") fail("Room introuvable : vérifie le code (ou l'hôte a fermé sa page).");
-      else fail("Erreur réseau : " + (e.type || e.message));
-    });
+      client.on("connect", () => { if (welcomed) toHost({ t: "hello", name: myName }); }); // reconnexion après veille
+      client.subscribe([base + "all", base + "meta"], { qos: 1 }, () => toHost({ t: "hello", name }));
+      return;
+    }
+    setError("Room introuvable : vérifie le code (ou l'hôte a fermé sa page).");
+  }
+
+  /** Invité : la fiche de la room a disparu → l'hôte est parti (ou en veille). On lui laisse 30 s. */
+  function onMeta(m) {
+    if (m) { if (hostLostTimer) { clearTimeout(hostLostTimer); hostLostTimer = null; window.toast?.("L'hôte est de retour"); } return; }
+    if (hostLostTimer || !code) return;
+    window.toast?.("L'hôte s'est déconnecté… on l'attend 30 s");
+    hostLostTimer = setTimeout(() => { hostLostTimer = null; window.toast?.("L'hôte a quitté la room"); leave(true); }, 30000);
   }
 
   function leave(silent) {
-    clearInterval(tick); clearTimeout(graceTimer);
-    try { peer?.destroy(); } catch { /* */ }
-    peer = null; hostConn = null; conns.clear(); players = {}; round = null; code = null; isHost = false;
+    clearInterval(tick); clearTimeout(graceTimer); clearTimeout(hostLostTimer); hostLostTimer = null;
+    if (client) {
+      if (isHost) { sendAll({ t: "closed" }); pub("meta", null, { retain: true }); }
+      else pub("host", { t: "bye", from: myId });
+      const c = client; setTimeout(() => c.end(), 300);
+    }
+    client = null; players = {}; round = null; code = null; isHost = false; base = "";
     $("#duel-panel").hidden = true;
     document.body.classList.remove("in-duel");
     history.replaceState(null, "", location.pathname + location.hash);
@@ -143,10 +177,17 @@ const Duel = (() => {
   function handleHost(from, m) {
     const p = players[from];
     if (m.t === "hello") {
-      players[from] = { name: String(m.name).slice(0, 16), score: 0, pct: 0, n: 0, solved: false, ms: null, gained: 0 };
+      const back = players[from] || gone[from];
+      players[from] = back || { name: String(m.name).slice(0, 16), score: 0, pct: 0, n: 0, solved: false, ms: null, gained: 0 };
+      delete gone[from];
+      sendTo(from, { t: "welcome" });
       broadcastState();
-      // un joueur qui arrive en pleine manche la rejoint
-      if (round && round.state !== "over") conns.get(from)?.send({ t: "start", round });
+      // un joueur qui arrive (ou revient) en pleine manche la rejoint
+      if (round && round.state !== "over" && !back) sendTo(from, { t: "start", round });
+      return;
+    }
+    if (m.t === "bye") {
+      if (p) { gone[from] = p; delete players[from]; broadcastState(); maybeEndRound(); }
       return;
     }
     if (!p) return;
@@ -212,6 +253,7 @@ const Duel = (() => {
     if (m.t === "state") { players = m.players; round = m.round; render(); }
     if (m.t === "start") onStart(m.round);
     if (m.t === "grace") onGrace(m.seconds);
+    if (m.t === "closed") { window.toast?.("L'hôte a fermé la room"); leave(true); return; }
     if (m.t === "end") { players = m.players; round = m.round; onEnd(m.players, m.round); }
   }
 
@@ -316,7 +358,7 @@ const Duel = (() => {
     try { const n = JSON.parse(localStorage.getItem("cpd:name") || "null"); if (n) $("#duel-name").value = n; } catch { /* */ }
     if (prefillCode) $("#duel-code").value = prefillCode;
     setError("");
-    loadPeer().catch(() => {}); // on précharge la lib pendant que le joueur tape son pseudo
+    loadMqtt().catch(() => {}); // on précharge la lib pendant que le joueur tape son pseudo
     $("#dlg-duel").showModal();
     $(prefillCode ? "#duel-join" : "#duel-name").focus();
   }
@@ -335,6 +377,7 @@ const Duel = (() => {
     });
     $("#duel-mode").innerHTML = Object.entries(MODES).map(([k, m]) => `<option value="${k}">${m.label}</option>`).join("");
     $("#duel-mode").value = "g30";
+    window.addEventListener("pagehide", () => { if (code && client) { if (isHost) pub("meta", null, { retain: true }); else pub("host", { t: "bye", from: myId }); } });
     window.addEventListener("beforeunload", (e) => { if (code && round && round.state !== "over") { e.preventDefault(); e.returnValue = ""; } });
   }
 
