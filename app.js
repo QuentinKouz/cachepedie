@@ -21,10 +21,28 @@ const $ = (s) => document.querySelector(s);
 const fold = (w) => w.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
   .replace(/œ/g, "oe").replace(/æ/g, "ae");
 
+// Nombres écrits en lettres ↔ chiffres (« deux » ↔ « 2 »). « un/une » restent des articles affichés.
+const NUM_WORDS = {
+  zero: 0, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, neuf: 9, dix: 10,
+  onze: 11, douze: 12, treize: 13, quatorze: 14, quinze: 15, seize: 16, vingt: 20, vingts: 20,
+  trente: 30, quarante: 40, cinquante: 50, soixante: 60, cent: 100, cents: 100, mille: 1000,
+  million: 1000000, millions: 1000000, milliard: 1000000000, milliards: 1000000000,
+};
+const NUM_SPACE = /[\s  ]/g;
+/** Clé d'un nombre (« 16 500 », « 16500 », « seize ») ou null. */
+function numberKey(word) {
+  const f = fold(word);
+  if (/^\d[\d\s  ]*$/.test(f)) return "#" + f.replace(NUM_SPACE, "").replace(/^0+(?=\d)/, "");
+  if (f in NUM_WORDS) return "#" + NUM_WORDS[f];
+  return null;
+}
+
 /** Clé « famille de mots » : regroupe singulier/pluriel et masculin/féminin courants. */
 function familyKey(word) {
+  const nk = numberKey(word);
+  if (nk) return nk;
   let w = fold(word);
-  if (/^\d+$/.test(w) || w.length <= 3) return w;
+  if (w.length <= 3) return w;
   if (w.endsWith("eaux")) return w.slice(0, -1);              // chapeaux → chapeau
   if (w.endsWith("aux") && w.length > 4) return w.slice(0, -3) + "al"; // chevaux → cheval
   if (w.endsWith("ails")) return w.slice(0, -1);
@@ -40,7 +58,11 @@ function familyKey(word) {
   return w;
 }
 
-const tokenRe = /\p{L}+|\d+|[^\p{L}\d]+/gu;
+// « 16 500 », « 30 000 » restent un seul nombre (espace, insécable ou fine insécable entre groupes de 3 chiffres)
+const NUM_RE_SRC = String.raw`\d{1,3}(?:[   ]\d{3})+(?!\d)`;
+const tokenRe = new RegExp(`${NUM_RE_SRC}|\\p{L}+|\\d+|[^\\p{L}\\d]+`, "gu");
+const guessRe = new RegExp(`${NUM_RE_SRC}|\\p{L}+|\\d+`, "gu");
+const isNum = (t) => /^\d/.test(t);
 const isWord = (t) => /^[\p{L}\d]/u.test(t);
 const store = {
   get(k, d) { try { const v = localStorage.getItem("cpd:" + k); return v ? JSON.parse(v) : d; } catch { return d; } },
@@ -232,7 +254,9 @@ const Game = {
         span.className = "w";
         if (STOP.has(tok.toLowerCase())) { span.textContent = tok; container.append(span); continue; }
         span.classList.add("hidden");
-        span.dataset.len = tok.length + (tok.length > 1 ? " lettres" : " lettre");
+        const nDigits = isNum(tok) ? tok.replace(NUM_SPACE, "").length : 0;
+        span.dataset.len = nDigits ? `${nDigits} chiffre${nDigits > 1 ? "s" : ""}`
+          : tok.length + (tok.length > 1 ? " lettres" : " lettre");
         span.style.minWidth = (tok.length * 0.56 + 0.25).toFixed(2) + "em";
         span._word = tok;
         let g = this.groups.get(key);
@@ -261,7 +285,7 @@ const Game = {
     if (!Vec.ready) return;
     for (const g of this.groups.values()) {
       if (g.vec !== undefined) continue;
-      g.vec = /^\d+$/.test(g.sample) ? null : Vec.get(g.sample);
+      g.vec = isNum(g.sample) ? null : Vec.get(g.sample);
     }
   },
   onVectorsReady() {
@@ -311,7 +335,7 @@ const Game = {
 
   guess(raw, silent) {
     if (this.done && !silent) return;
-    const words = (raw.match(/\p{L}+|\d+/gu) || []);
+    const words = (raw.match(guessRe) || []);
     if (!words.length) return;
     for (const word of words) {
       const lw = word.toLowerCase();
@@ -332,7 +356,7 @@ const Game = {
         }
       }
       const known = this.applyNear(lw, entry);
-      if (!entry.hits && !known && Vec.ready) {
+      if (!entry.hits && !known && Vec.ready && !numberKey(word)) {
         if (!silent) this.feedback(`« ${word} » : mot inconnu.`, "bad");
         continue;
       }
@@ -398,7 +422,7 @@ const Game = {
     ol.innerHTML = list.map((h) => {
       let res;
       if (h.hits) res = `<span class="hits">× ${h.hits}</span>`;
-      else if (h.heat == null) res = `<span class="muted">…</span>`;
+      else if (h.heat == null) res = numberKey(h.word) ? `<span class="muted">absent</span>` : `<span class="muted">…</span>`;
       else {
         const w = Math.max(0.04, Math.min(1, (h.heat - SHOW_HEAT_MIN) / (0.8 - SHOW_HEAT_MIN)));
         const col = heatColor(h.heat);
@@ -518,7 +542,7 @@ const Game = {
     const a = this.art;
     if (kind === "word") {
       // un mot caché hors titre, de préférence fréquent et assez long
-      const open = [...this.groups.values()].filter((g) => !g.found && !g.inTitle && g.count > 0 && !/^\d+$/.test(g.sample));
+      const open = [...this.groups.values()].filter((g) => !g.found && !g.inTitle && g.count > 0 && !isNum(g.sample));
       let cands = open.filter((g) => g.sample.length >= 6);
       if (!cands.length) cands = open.filter((g) => g.sample.length > 3);
       if (!cands.length) { toast("Plus aucun mot à dévoiler hors titre"); return; }
