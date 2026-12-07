@@ -21,6 +21,7 @@
     </div>
   </div>
   <nav class="top-actions">
+    <button class="duel-btn" id="btn-duel" title="Jouer contre tes potes">⚔️ Duel</button>
     <button class="ghost" id="btn-help" title="Règles">?</button>
     <button class="ghost" id="btn-theme" title="Mode clair / sombre" aria-label="Changer de mode">◐</button>
   </nav>
@@ -43,6 +44,21 @@
   </article>
 
   <aside class="panel">
+    <div class="card duel-panel" id="duel-panel" hidden>
+      <div class="card-head">
+        <h3>⚔️ Room <span class="code" id="duel-code-label"></span></h3>
+        <button class="link" id="duel-copy">Copier le lien</button>
+      </div>
+      <p class="duel-status" id="duel-status"></p>
+      <ol class="duel-players" id="duel-players"></ol>
+      <div class="duel-host" id="duel-host">
+        <p class="muted small">Thème : <b id="duel-theme"></b> <span class="muted">(choisis-le dans les pastilles)</span></p>
+        <select id="duel-mode" aria-label="Mode de fin de manche"></select>
+        <button class="primary" id="duel-start">Lancer la manche</button>
+      </div>
+      <p class="muted small" id="duel-wait">L'hôte choisit le thème et lance les manches.</p>
+      <button class="link danger-link" id="duel-leave">Quitter la room</button>
+    </div>
     <form class="guess" id="guess-form" autocomplete="off">
       <input id="guess-input" type="text" placeholder="Propose un mot…" aria-label="Mot à proposer" spellcheck="false" autocapitalize="off" enterkeyhint="send">
       <button type="submit" class="primary">Essayer</button>
@@ -90,6 +106,8 @@
     <li>Survole une case noire pour voir son nombre de lettres.</li>
     <li>À côté de chaque essai, la jauge 🧊 → 🌋 et le pourcentage indiquent à quel point il est proche du mot le plus proche du texte.</li>
     <li>Chaque mot trouvé rapporte <b>⭐ 1 point</b> (2 s'il fait 7 lettres ou plus). Dépense-les en coups de pouce : un mot (3 ⭐), la définition (6 ⭐), l'image (10 ⭐), les initiales du titre (15 ⭐), la solution (20 ⭐, ou gratuite après 50 essais).</li>
+    <li>🕶️ <b>Thème mystère</b> : un article au hasard sans que le thème soit affiché, pour zéro spoil.</li>
+    <li>⚔️ <b>Duel</b> : crée une room, envoie le lien, et le plus rapide gagne la manche.</li>
     <li>Joue autant de parties que tu veux, et envoie l'article à tes potes avec « Défier un ami ».</li>
   </ul>
   <form method="dialog"><button class="primary">C'est parti</button></form>
@@ -108,8 +126,40 @@
   <form method="dialog"><button class="link">Revoir le texte</button></form>
 </dialog>
 
+<dialog id="dlg-duel">
+  <h3>⚔️ Duel entre potes</h3>
+  <p class="muted">Tout le monde joue le même article en même temps. Le premier qui trouve gagne la manche (ou laisse quelques secondes aux autres) : plus tu es rapide, plus tu marques.</p>
+  <label class="field">Ton pseudo<input id="duel-name" maxlength="16" autocomplete="nickname" placeholder="ex. Camille"></label>
+  <div class="duel-choices">
+    <button class="primary" id="duel-create">Créer une room</button>
+    <div class="join">
+      <input id="duel-code" maxlength="4" placeholder="CODE" aria-label="Code de la room" autocapitalize="characters">
+      <button class="secondary" id="duel-join">Rejoindre</button>
+    </div>
+  </div>
+  <p class="duel-error" id="duel-error" role="status"></p>
+  <p class="muted small">Score : trouvé = 50 pts + jusqu'à 100 pts de rapidité (−1 toutes les 3 s), bonus +50 / +20 / +10 aux trois premiers. Pas trouvé = jusqu'à 20 pts selon ta progression.</p>
+  <form method="dialog"><button class="link">Annuler</button></form>
+</dialog>
+
+<dialog id="dlg-duel-end">
+  <p class="eyebrow">Fin de la manche</p>
+  <h3 id="duel-end-title"></h3>
+  <a id="duel-end-link" target="_blank" rel="noopener" class="small">Lire l'article</a>
+  <h4>Cette manche</h4>
+  <table class="duel-table"><tbody id="duel-end-round"></tbody></table>
+  <h4>Classement général</h4>
+  <table class="duel-table"><tbody id="duel-end-total"></tbody></table>
+  <div class="row-actions">
+    <button class="primary" id="duel-end-next">Manche suivante</button>
+    <p class="muted small" id="duel-end-wait">En attente de l'hôte pour la manche suivante…</p>
+  </div>
+  <form method="dialog"><button class="link">Revoir le texte</button></form>
+</dialog>
+
 <div class="toast" id="toast"></div>
 <script src="conj.js"></script>
+<script src="duel.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

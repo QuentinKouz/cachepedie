@@ -9,6 +9,8 @@ Jeu de devinette : un article Wikipédia (en français) est caché, il faut retr
 - **Verbes à l'infinitif** : « être » dévoile est, sont, était, fut, sera… (mini-conjugueur dans `conj.js`).
 - **Survol d'une case noire** : nombre de lettres.
 - **Coups de pouce payés en points** : chaque mot trouvé rapporte ⭐ 1 point (2 pour 7 lettres et plus) ; dévoiler un mot 3 ⭐, définition 6 ⭐, image floutée 10 ⭐, initiales du titre 15 ⭐, solution 20 ⭐ (gratuite après 50 essais).
+- **Thème mystère** 🕶️ : article au hasard, thème jamais affiché (même dans le lien partagé), pour zéro spoil.
+- **Rooms de duel** ⚔️ : crée une room, envoie le lien `?duel=CODE`, tout le monde joue le même article. Mode « premier qui trouve gagne » ou délai de grâce (30 s / 1 min / 2 min). Points : 50 + bonus de rapidité (jusqu'à 100) + bonus de podium ; classement cumulé. En pair-à-pair (PeerJS/WebRTC), la room dépend de l'hôte.
 - **Défier un ami** : le lien contient l'article (`#theme-numéro`), ton pote joue le même.
 
 Tout tourne dans le navigateur : aucune requête pendant la partie, les essais sont instantanés.

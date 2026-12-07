@@ -162,22 +162,24 @@ const Game = {
     this.bindUI();
     Vec.load();
     const fromHash = this.parseHash();
-    if (fromHash) { this.themeKey = fromHash.theme; await this.start(fromHash); }
+    if (fromHash) { this.themeKey = fromHash.mystery ? "mystere" : fromHash.theme; await this.start(fromHash); }
     else {
       this.themeKey = store.get("theme", "tout");
-      if (this.themeKey !== "tout" && !this.themes[this.themeKey]) this.themeKey = "tout";
+      if (!this.isAll() && !this.themes[this.themeKey]) this.themeKey = "tout";
       const saved = store.get("current", null);
-      if (saved && (saved.theme === this.themeKey || this.themeKey === "tout") && this.themes[saved.theme]) await this.start(saved);
+      if (saved && (saved.theme === this.themeKey || this.isAll()) && this.themes[saved.theme]) await this.start(saved);
       else await this.start();
     }
+    if (window.Duel?.checkUrl()) return; // lien d'invitation à une room de duel
     if (!store.get("seenHelp", false)) { $("#dlg-help").showModal(); store.set("seenHelp", true); }
   },
 
   renderChips() {
     const total = Object.values(this.themes).reduce((s, t) => s + t.count, 0);
-    const list = [["tout", { label: "Tous les thèmes", emoji: "🎲", count: total }], ...Object.entries(this.themes)];
+    const list = [["tout", { label: "Tous les thèmes", emoji: "🎲", count: total }],
+      ["mystere", { label: "Thème mystère", emoji: "🕶️", count: total }], ...Object.entries(this.themes)];
     $("#theme-chips").innerHTML = list.map(([k, t]) =>
-      `<button class="chip" data-theme="${k}" aria-pressed="false">${t.emoji} ${t.label}<span class="n">${t.count}</span></button>`).join("");
+      `<button class="chip${k === "mystere" ? " mystery" : ""}" data-theme="${k}" title="${k === "mystere" ? "Article au hasard, thème caché : zéro spoil" : ""}" aria-pressed="false">${t.emoji} ${t.label}<span class="n">${t.count}</span></button>`).join("");
   },
   updateChips() {
     document.querySelectorAll(".chip").forEach((c) => c.setAttribute("aria-pressed", String(c.dataset.theme === this.themeKey)));
@@ -188,14 +190,30 @@ const Game = {
     return this.cache[k];
   },
 
+  /** « Tous » et « Mystère » piochent dans tous les thèmes ; le mystère cache juste le thème. */
+  isAll(k = this.themeKey) { return k === "tout" || k === "mystere"; },
+  get mystery() { return this.themeKey === "mystere"; },
+  // lien d'un article en mode mystère : le thème n'apparaît pas en clair dans l'URL
+  mysteryCode(id) { return "m" + btoa(unescape(encodeURIComponent(id))).replace(/=+$/, "").split("").reverse().join(""); },
+  hashFor() { return this.mystery ? this.mysteryCode(this.artId) : this.artId; },
+
   parseHash() {
+    const mm = location.hash.match(/^#m([A-Za-z0-9+/]+)$/);
+    if (mm) {
+      try {
+        const id = decodeURIComponent(escape(atob(mm[1].split("").reverse().join(""))));
+        const [, t, i] = id.match(/^([a-z]+)-(\d+)$/) || [];
+        if (t && this.themes[t]) return { theme: t, idx: +i, mystery: true };
+      } catch { /* lien abîmé */ }
+      return null;
+    }
     const m = location.hash.match(/^#([a-z]+)-(\d+)$/);
     if (!m || !this.themes[m[1]]) return null;
     return { theme: m[1], idx: +m[2] };
   },
 
   async pickRandom() {
-    const keys = this.themeKey === "tout" ? Object.keys(this.themes) : [this.themeKey];
+    const keys = this.isAll() ? Object.keys(this.themes) : [this.themeKey];
     const played = new Set(store.get("played", []));
     const pool = [];
     for (const k of keys) for (let i = 0; i < this.themes[k].count; i++) pool.push({ theme: k, idx: i });
@@ -208,19 +226,23 @@ const Game = {
     return fresh[(Math.random() * fresh.length) | 0];
   },
 
-  async start(pick) {
+  async start(pick, opts = {}) {
+    this.duel = !!opts.duel; // manche de duel : pas de sauvegarde ni de reprise
     pick = pick || await this.pickRandom();
     const arts = await this.loadTheme(pick.theme);
     const idx = Math.min(pick.idx, arts.length - 1);
     this.art = arts[idx];
     this.artTheme = pick.theme;
     this.artId = `${pick.theme}-${idx}`;
-    history.replaceState(null, "", "#" + this.artId);
+    if (!this.duel) history.replaceState(null, "", location.pathname + location.search + "#" + this.hashFor());
     this.updateChips();
-    $("#theme-pill").textContent = `${this.themes[pick.theme].emoji} ${this.themes[pick.theme].label}`;
+    const hide = this.duel ? !!opts.mystery : this.mystery;
+    this.hideTheme = hide;
+    const th = `${this.themes[pick.theme].emoji} ${this.themes[pick.theme].label}`;
+    $("#theme-pill").textContent = (this.duel ? "⚔️ " : "") + (hide ? "🕶️ Thème mystère" : th);
     this.build();
     // reprise d'une partie en cours
-    const saved = store.get("game:" + this.artId, null);
+    const saved = this.duel ? null : store.get("game:" + this.artId, null);
     if (saved && pick.guesses === undefined) {
       this.restoring = true;
       for (const g of saved.guesses) this.guess(g, true);
@@ -232,7 +254,7 @@ const Game = {
       this.renderHistory();
       this.updateProgress();
     }
-    store.set("current", { theme: pick.theme, idx });
+    if (!this.duel) store.set("current", { theme: pick.theme, idx });
     if (!this.done) $("#guess-input").focus({ preventScroll: true });
   },
 
@@ -442,6 +464,8 @@ const Game = {
     $("#progress-bar").style.width = (this.done ? 100 : pct) + "%";
     $("#progress").textContent = this.done ? (this.solved ? "Trouvé !" : "Solution affichée")
       : `${pct} % du texte dévoilé`;
+    this.pct = pct;
+    if (this.duel && !this.restoring) window.Duel?.onProgress(pct, this.guesses.length);
     this.updateHints();
   },
 
@@ -498,6 +522,10 @@ const Game = {
     document.querySelectorAll(".hint").forEach((b) => (b.disabled = true));
     $("#btn-solution").disabled = true;
     this.updateProgress();
+    if (!silent && this.duel) {
+      if (this.solved) { confetti(); window.Duel?.onSolved(); }
+      return;
+    }
     if (!silent) {
       if (this.solved) {
         const stats = store.get("stats", { won: 0, total: 0 });
@@ -583,7 +611,7 @@ const Game = {
   },
 
   save() {
-    if (this.restoring) return;
+    if (this.restoring || this.duel) return;
     const hints = [...this.hintSet];
     store.set("game:" + this.artId, {
       guesses: this.guesses.map((g) => g.word),
@@ -619,9 +647,11 @@ const Game = {
     });
     $("#theme-chips").addEventListener("click", (e) => {
       const c = e.target.closest(".chip"); if (!c) return;
+      if (window.Duel?.busy()) { toast("Termine la manche de duel d'abord"); return; }
       this.themeKey = c.dataset.theme; store.set("theme", this.themeKey);
       this.updateChips();
-      this.start();
+      window.Duel?.onThemeChange();
+      if (!window.Duel?.inRoom()) this.start();
     });
     $("#history").addEventListener("click", (e) => {
       const li = e.target.closest("li[data-n]"); if (!li) return;
@@ -639,11 +669,14 @@ const Game = {
       if (!this.canAfford("solution")) return;
       if (confirm("Afficher la solution ? La partie sera terminée.")) { this.spent += this.costOf("solution"); this.giveUp(); }
     });
-    $("#btn-new").addEventListener("click", () => this.start());
+    $("#btn-new").addEventListener("click", () => {
+      if (window.Duel?.inRoom()) { toast("En duel, c'est l'hôte qui lance les manches"); return; }
+      this.start();
+    });
     $("#win-next").addEventListener("click", () => { $("#dlg-win").close(); this.start(); });
     $("#btn-share").addEventListener("click", async () => {
-      const url = location.href.split("#")[0] + "#" + this.artId;
-      const text = `Trouve cet article caché sur Cachépédie (${this.themes[this.artTheme].label}) : ${url}`;
+      const url = location.href.split("#")[0] + "#" + this.hashFor();
+      const text = `Trouve cet article caché sur Cachépédie (${this.mystery ? "thème mystère" : this.themes[this.artTheme].label}) : ${url}`;
       try {
         if (navigator.share && matchMedia("(pointer: coarse)").matches) await navigator.share({ text, url });
         else { await navigator.clipboard.writeText(url); toast("Lien copié, envoie-le à tes potes !"); }
@@ -658,7 +691,7 @@ const Game = {
     });
     window.addEventListener("hashchange", () => {
       const p = this.parseHash();
-      if (p && `${p.theme}-${p.idx}` !== this.artId) { this.themeKey = p.theme; this.start(p); }
+      if (p && `${p.theme}-${p.idx}` !== this.artId) { this.themeKey = p.mystery ? "mystere" : p.theme; this.start(p); }
     });
   },
 };
