@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cachépédie</title>
+<meta name="description" content="Retrouve l'article Wikipédia caché, mot après mot. Choisis ton thème, joue autant de fois que tu veux.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect x='2' y='9' width='12' height='14' rx='3' fill='%23231f1a'/><rect x='17' y='9' width='13' height='14' rx='3' fill='%23e0603a'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=Inter:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <span class="logo" aria-hidden="true"><i></i><i></i><i></i></span>
+    <div>
+      <h1>Cachépédie</h1>
+      <p class="tagline">L'encyclopédie à trous</p>
+    </div>
+  </div>
+  <nav class="top-actions">
+    <button class="ghost" id="btn-help" title="Règles">?</button>
+    <button class="ghost" id="btn-theme" title="Mode clair / sombre" aria-label="Changer de mode">◐</button>
+  </nav>
+</header>
+
+<section class="themes" aria-label="Thèmes">
+  <div class="chips" id="theme-chips"></div>
+</section>
+
+<main class="layout">
+  <article class="sheet" id="sheet">
+    <div class="sheet-meta">
+      <span class="pill" id="theme-pill">…</span>
+      <span class="muted small" id="progress">Chargement…</span>
+    </div>
+    <div class="bar" aria-hidden="true"><i id="progress-bar"></i></div>
+    <p class="eyebrow title-label">Titre à trouver</p>
+    <h2 class="article-title" id="title"></h2>
+    <div class="article-body" id="body"></div>
+  </article>
+
+  <aside class="panel">
+    <form class="guess" id="guess-form" autocomplete="off">
+      <input id="guess-input" type="text" placeholder="Propose un mot…" aria-label="Mot à proposer" spellcheck="false" autocapitalize="off" enterkeyhint="send">
+      <button type="submit" class="primary">Essayer</button>
+    </form>
+    <p class="feedback" id="feedback" role="status"></p>
+
+    <div class="card">
+      <div class="card-head">
+        <h3>Essais <span class="count" id="guess-count">0</span></h3>
+        <button class="link" id="btn-sort">Trier : récents</button>
+      </div>
+      <ol class="history" id="history"></ol>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h3>Coups de pouce</h3><span class="muted small" id="hint-count"></span></div>
+      <div class="hints">
+        <button class="hint" data-hint="word"><b>Dévoiler un mot</b><span>un mot du texte au hasard</span></button>
+        <button class="hint" data-hint="desc"><b>Définition courte</b><span>la description Wikipédia</span></button>
+        <button class="hint" data-hint="letter"><b>Initiales du titre</b><span>la 1ʳᵉ lettre de chaque mot</span></button>
+        <button class="hint" data-hint="image"><b>Image</b><span>l'illustration de l'article</span></button>
+      </div>
+      <div class="hint-out" id="hint-out"></div>
+      <button class="danger" id="btn-solution">Voir la solution</button>
+    </div>
+
+    <div class="row-actions">
+      <button class="secondary" id="btn-new">Nouvel article</button>
+      <button class="secondary" id="btn-share">Défier un ami</button>
+    </div>
+  </aside>
+</main>
+
+<footer class="foot">
+  Textes issus de <a href="https://fr.wikipedia.org" target="_blank" rel="noopener">Wikipédia</a> (CC BY-SA) · proximité calculée avec les vecteurs <a href="https://fasttext.cc" target="_blank" rel="noopener">fastText</a>
+  <span id="vec-status"></span>
+</footer>
+
+<dialog id="dlg-help">
+  <h3>Comment jouer</h3>
+  <ul>
+    <li>Un article Wikipédia est caché : retrouve son <b>titre</b>.</li>
+    <li>Propose des mots : chaque occurrence trouvée se dévoile dans le texte. Les <b>pluriels et féminins</b> comptent aussi (cheval → chevaux).</li>
+    <li>Si ton mot n'est pas dans le texte, il s'affiche dans les cases des mots qui en ont <b>un sens proche</b>. Plus la couleur est chaude, plus tu chauffes.</li>
+    <li>Survole une case noire pour voir son nombre de lettres.</li>
+    <li>Coincé ? Les coups de pouce sont là, et la solution en dernier recours.</li>
+    <li>Joue autant de parties que tu veux, et envoie l'article à tes potes avec « Défier un ami ».</li>
+  </ul>
+  <form method="dialog"><button class="primary">C'est parti</button></form>
+</dialog>
+
+<dialog id="dlg-win">
+  <div class="win-img" id="win-img"></div>
+  <p class="eyebrow" id="win-eyebrow">Trouvé !</p>
+  <h3 id="win-title"></h3>
+  <p class="muted" id="win-desc"></p>
+  <p id="win-stats"></p>
+  <div class="row-actions">
+    <a class="secondary" id="win-link" target="_blank" rel="noopener">Lire l'article</a>
+    <button class="primary" id="win-next">Article suivant</button>
+  </div>
+  <form method="dialog"><button class="link">Revoir le texte</button></form>
+</dialog>
+
+<div class="toast" id="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>

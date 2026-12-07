@@ -1,0 +1,546 @@
+"use strict";
+/* Cachépédie : retrouve l'article Wikipédia caché.
+   Tout est calculé localement dans le navigateur : aucune requête pendant la partie. */
+
+// ---------------------------------------------------------------- réglages
+const NEAR_MIN = 0.33;     // similarité minimale pour afficher un mot proche dans une case
+const SHOW_HEAT_MIN = 0.2;  // en dessous, la jauge de chaleur reste vide
+const STOP = new Set((
+  "le la les l un une des de du d et ou à a au aux en dans par pour sur avec sans sous " +
+  "qui que qu quoi dont où ce cet cette ces c se s sa son ses il elle ils elles on est sont " +
+  "ont été être ne n pas plus y lui leur leurs eux nous vous je j tu me m te t mais donc car ni " +
+  "comme si entre vers chez lors très aussi ainsi tout tous toute toutes même mêmes autre autres"
+).split(" "));
+
+// ---------------------------------------------------------------- utilitaires
+const $ = (s) => document.querySelector(s);
+const fold = (w) => w.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
+  .replace(/œ/g, "oe").replace(/æ/g, "ae");
+
+/** Clé « famille de mots » : regroupe singulier/pluriel et masculin/féminin courants. */
+function familyKey(word) {
+  let w = fold(word);
+  if (/^\d+$/.test(w) || w.length <= 3) return w;
+  if (w.endsWith("eaux")) return w.slice(0, -1);              // chapeaux → chapeau
+  if (w.endsWith("aux") && w.length > 4) return w.slice(0, -3) + "al"; // chevaux → cheval
+  if (w.endsWith("ails")) return w.slice(0, -1);
+  if (w.endsWith("s") || w.endsWith("x")) w = w.slice(0, -1);   // chats → chat, jeux → jeu
+  if (w.length > 3) {
+    if (w.endsWith("euse")) return w.slice(0, -4) + "eur";      // danseuse → danseur
+    if (w.endsWith("rice")) return w.slice(0, -4) + "eur";      // actrice → acteur
+    if (w.endsWith("ere")) return w.slice(0, -3) + "er";        // première → premier
+    if (w.endsWith("ive")) return w.slice(0, -3) + "if";        // sportive → sportif
+    if (/(nn|ll|tt)e$/.test(w)) return w.slice(0, -2);          // lionne → lion
+    if (w.endsWith("e")) return w.slice(0, -1);                 // grande → grand
+  }
+  return w;
+}
+
+const tokenRe = /\p{L}+|\d+|[^\p{L}\d]+/gu;
+const isWord = (t) => /^[\p{L}\d]/u.test(t);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem("cpd:" + k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem("cpd:" + k, JSON.stringify(v)); } catch { /* stockage indisponible */ } },
+};
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function toast(msg) {
+  const t = $("#toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 1800);
+}
+function heatColor(sim) {
+  // de gris-bleu froid (0.27) à orange/rouge brûlant (≥0.75)
+  const x = Math.max(0, Math.min(1, (sim - NEAR_MIN) / (0.75 - NEAR_MIN)));
+  // froid : gris-bleu ; tiède : jaune ; brûlant : rouge (on évite le vert, réservé aux mots trouvés)
+  if (x < 0.3) return `hsl(215 ${18 + x * 60}% ${70 + x * 10}%)`;
+  const y = (x - 0.3) / 0.7;
+  return `hsl(${52 - y * 48} ${80 + y * 15}% ${68 - y * 8}%)`;
+}
+
+// ---------------------------------------------------------------- vecteurs
+const Vec = {
+  ready: false, dim: 0, data: null, index: new Map(), folded: new Map(),
+  async load() {
+    try {
+      const meta = await (await fetch("data/vectors.json")).json();
+      const [vocabTxt, buf] = await Promise.all([
+        fetch("data/vocab.txt").then((r) => r.text()),
+        fetch("data/vectors.bin").then((r) => r.arrayBuffer()),
+      ]);
+      this.dim = meta.dim;
+      this.data = new Int8Array(buf);
+      const words = vocabTxt.split(/\r?\n/);
+      for (let i = 0; i < words.length; i++) {
+        this.index.set(words[i], i);
+        const f = fold(words[i]);
+        if (!this.folded.has(f)) this.folded.set(f, i);
+      }
+      this.ready = true;
+      $("#vec-status").textContent = "";
+      Game.onVectorsReady();
+    } catch (e) {
+      console.error(e);
+      $("#vec-status").textContent = " · proximité indisponible";
+    }
+  },
+  /** Renvoie un Float32Array normalisé ou null. */
+  get(word) {
+    if (!this.ready) return null;
+    const lw = word.toLowerCase();
+    let i = this.index.get(lw);
+    if (i === undefined) i = this.folded.get(fold(lw));
+    if (i === undefined && /[sx]$/.test(lw)) i = this.index.get(lw.slice(0, -1)) ?? this.folded.get(fold(lw.slice(0, -1)));
+    if (i === undefined) return null;
+    const v = new Float32Array(this.dim);
+    let n = 0;
+    for (let k = 0, o = i * this.dim; k < this.dim; k++) { const x = this.data[o + k]; v[k] = x; n += x * x; }
+    n = Math.sqrt(n) || 1;
+    for (let k = 0; k < this.dim; k++) v[k] /= n;
+    return v;
+  },
+};
+const dot = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
+
+// ---------------------------------------------------------------- jeu
+const Game = {
+  themes: {}, cache: {}, themeKey: "tout", art: null, artId: "",
+  groups: new Map(),   // familyKey → { key, sample, tokens:[el], found, best:{word,sim}, vec, inTitle }
+  guesses: [], hintsUsed: 0, hintSet: new Set(), done: false, solved: false, sortByHeat: false,
+
+  async init() {
+    this.themes = await (await fetch("data/themes.json")).json();
+    this.renderChips();
+    this.bindUI();
+    Vec.load();
+    const fromHash = this.parseHash();
+    if (fromHash) { this.themeKey = fromHash.theme; await this.start(fromHash); }
+    else {
+      this.themeKey = store.get("theme", "tout");
+      if (this.themeKey !== "tout" && !this.themes[this.themeKey]) this.themeKey = "tout";
+      const saved = store.get("current", null);
+      if (saved && (saved.theme === this.themeKey || this.themeKey === "tout") && this.themes[saved.theme]) await this.start(saved);
+      else await this.start();
+    }
+    if (!store.get("seenHelp", false)) { $("#dlg-help").showModal(); store.set("seenHelp", true); }
+  },
+
+  renderChips() {
+    const total = Object.values(this.themes).reduce((s, t) => s + t.count, 0);
+    const list = [["tout", { label: "Tous les thèmes", emoji: "🎲", count: total }], ...Object.entries(this.themes)];
+    $("#theme-chips").innerHTML = list.map(([k, t]) =>
+      `<button class="chip" data-theme="${k}" aria-pressed="false">${t.emoji} ${t.label}<span class="n">${t.count}</span></button>`).join("");
+  },
+  updateChips() {
+    document.querySelectorAll(".chip").forEach((c) => c.setAttribute("aria-pressed", String(c.dataset.theme === this.themeKey)));
+  },
+
+  async loadTheme(k) {
+    if (!this.cache[k]) this.cache[k] = await (await fetch(`data/articles/${k}.json`)).json();
+    return this.cache[k];
+  },
+
+  parseHash() {
+    const m = location.hash.match(/^#([a-z]+)-(\d+)$/);
+    if (!m || !this.themes[m[1]]) return null;
+    return { theme: m[1], idx: +m[2] };
+  },
+
+  async pickRandom() {
+    const keys = this.themeKey === "tout" ? Object.keys(this.themes) : [this.themeKey];
+    const played = new Set(store.get("played", []));
+    const pool = [];
+    for (const k of keys) for (let i = 0; i < this.themes[k].count; i++) pool.push({ theme: k, idx: i });
+    let fresh = pool.filter((p) => !played.has(`${p.theme}-${p.idx}`) && `${p.theme}-${p.idx}` !== this.artId);
+    if (!fresh.length) { // tout a été joué : on recommence le cycle pour ces thèmes
+      const keep = [...played].filter((id) => !keys.includes(id.split("-")[0]));
+      store.set("played", keep);
+      fresh = pool.filter((p) => `${p.theme}-${p.idx}` !== this.artId);
+    }
+    return fresh[(Math.random() * fresh.length) | 0];
+  },
+
+  async start(pick) {
+    pick = pick || await this.pickRandom();
+    const arts = await this.loadTheme(pick.theme);
+    const idx = Math.min(pick.idx, arts.length - 1);
+    this.art = arts[idx];
+    this.artTheme = pick.theme;
+    this.artId = `${pick.theme}-${idx}`;
+    history.replaceState(null, "", "#" + this.artId);
+    this.updateChips();
+    $("#theme-pill").textContent = `${this.themes[pick.theme].emoji} ${this.themes[pick.theme].label}`;
+    this.build();
+    // reprise d'une partie en cours
+    const saved = store.get("game:" + this.artId, null);
+    if (saved && pick.guesses === undefined) {
+      this.restoring = true;
+      for (const g of saved.guesses) this.guess(g, true);
+      for (const h of saved.hints || []) this.useHint(h, true);
+      for (const k of saved.revealed || []) this.giveWord(this.groups.get(k), true);
+      if (saved.gaveUp) this.giveUp(true);
+      this.restoring = false;
+      this.renderHistory();
+      this.updateProgress();
+    }
+    store.set("current", { theme: pick.theme, idx });
+    if (!this.done) $("#guess-input").focus({ preventScroll: true });
+  },
+
+  build() {
+    this.groups = new Map(); this.guesses = []; this.hintsUsed = 0; this.hintSet = new Set();
+    this.done = false; this.solved = false; this.givenWords = [];
+    $("#sheet").classList.remove("solved");
+    $("#hint-out").innerHTML = ""; $("#feedback").textContent = "";
+    document.querySelectorAll(".hint").forEach((b) => (b.disabled = false));
+    $("#btn-solution").disabled = false;
+
+    const render = (text, container, inTitle) => {
+      for (const tok of text.match(tokenRe) || []) {
+        if (!isWord(tok)) { container.append(tok); continue; }
+        const key = familyKey(tok);
+        const span = document.createElement("span");
+        span.className = "w";
+        if (STOP.has(tok.toLowerCase())) { span.textContent = tok; container.append(span); continue; }
+        span.classList.add("hidden");
+        span.dataset.len = tok.length + (tok.length > 1 ? " lettres" : " lettre");
+        span.style.minWidth = (tok.length * 0.56 + 0.25).toFixed(2) + "em";
+        span._word = tok;
+        let g = this.groups.get(key);
+        if (!g) { g = { key, sample: tok, tokens: [], found: false, best: null, vec: undefined, inTitle: false, count: 0 }; this.groups.set(key, g); }
+        if (inTitle) g.inTitle = true; else g.count++;
+        g.tokens.push(span);
+        container.append(span);
+      }
+    };
+
+    const title = $("#title"); title.innerHTML = "";
+    render(this.art.title, title, true);
+    const body = $("#body"); body.innerHTML = "";
+    for (const p of this.art.paras) {
+      const el = document.createElement(p.h ? (p.h <= 1 ? "h4" : "h5") : "p");
+      render(p.t, el, false);
+      body.append(el);
+    }
+    this.titleGroups = [...this.groups.values()].filter((g) => g.inTitle);
+    this.renderHistory();
+    this.updateProgress();
+    this.prepareVectors();
+  },
+
+  prepareVectors() {
+    if (!Vec.ready) return;
+    for (const g of this.groups.values()) {
+      if (g.vec !== undefined) continue;
+      g.vec = /^\d+$/.test(g.sample) ? null : Vec.get(g.sample);
+    }
+  },
+  onVectorsReady() {
+    this.prepareVectors();
+    // recalcule les proximités des essais faits avant le chargement
+    for (const h of this.guesses) if (!h.hits) this.applyNear(h.word, h);
+    this.renderHistory();
+  },
+
+  applyNear(word, entry) {
+    const v = Vec.get(word);
+    if (!v) { entry.heat = null; return false; }
+    let best = 0;
+    for (const g of this.groups.values()) {
+      if (g.found || !g.vec) continue;
+      const s = dot(v, g.vec);
+      if (s > best) best = s;
+      if (s >= NEAR_MIN && (!g.best || s > g.best.sim)) {
+        g.best = { word, sim: s };
+        for (const el of g.tokens) this.paintNear(el, g.best);
+      }
+    }
+    entry.heat = best;
+    return true;
+  },
+  paintNear(el, best) {
+    let n = el.firstChild;
+    if (!n) { n = document.createElement("span"); n.className = "near"; el.append(n); }
+    n.textContent = best.word;
+    n.style.color = heatColor(best.sim);
+  },
+
+  reveal(key, guessWord, silent) {
+    const g = this.groups.get(key);
+    if (!g || g.found) return 0;
+    g.found = true;
+    for (const el of g.tokens) {
+      el.className = "w found" + (silent ? "" : " flash");
+      el.textContent = el._word;
+      el.removeAttribute("style");
+      el.removeAttribute("data-len");
+      if (!silent) setTimeout(() => el.classList.remove("flash"), 1200);
+    }
+    return g.tokens.length;
+  },
+
+  guess(raw, silent) {
+    if (this.done && !silent) return;
+    const words = (raw.match(/\p{L}+|\d+/gu) || []);
+    if (!words.length) return;
+    for (const word of words) {
+      const lw = word.toLowerCase();
+      if (STOP.has(lw)) { if (!silent) this.feedback(`« ${word} » est déjà affiché partout.`, "bad"); continue; }
+      const key = familyKey(word);
+      const dup = this.guesses.find((h) => familyKey(h.word) === key);
+      if (dup) { if (!silent) { this.feedback(`Déjà essayé : « ${dup.word} ».`, "bad"); this.highlight(dup); } continue; }
+      const g = this.groups.get(key);
+      const entry = { word: lw, hits: 0, heat: null, n: this.guesses.length + 1 };
+      if (g && !g.found) entry.hits = this.reveal(key, lw, silent);
+      else if (g && g.found) entry.hits = g.tokens.length;
+      const known = this.applyNear(lw, entry);
+      if (!entry.hits && !known && Vec.ready) {
+        if (!silent) this.feedback(`« ${word} » : mot inconnu.`, "bad");
+        continue;
+      }
+      this.guesses.push(entry);
+      if (!silent) {
+        if (entry.hits) this.feedback(`« ${word} » : ${entry.hits} occurrence${entry.hits > 1 ? "s" : ""} trouvée${entry.hits > 1 ? "s" : ""} !`, "good");
+        else this.feedback(`« ${word} » n'est pas dans le texte${entry.heat >= 0.45 ? ", mais tu chauffes 🔥" : ""}.`);
+        if (entry.hits) this.scrollTo(g.tokens[0]);
+      }
+    }
+    if (!silent) { this.renderHistory(); this.updateProgress(); this.save(); }
+    this.checkWin(silent);
+  },
+
+  feedback(msg, cls = "") { const f = $("#feedback"); f.textContent = msg; f.className = "feedback " + cls; },
+
+  scrollTo(el) {
+    const r = el.getBoundingClientRect();
+    if (r.top < 60 || r.bottom > innerHeight - 100) el.scrollIntoView({ behavior: "smooth", block: "center" });
+  },
+
+  highlight(entry) {
+    const li = $(`#history li[data-n="${entry.n}"]`);
+    if (li) { li.classList.remove("hl"); void li.offsetWidth; li.classList.add("hl"); li.scrollIntoView({ block: "nearest" }); }
+  },
+
+  /** Clic sur un essai : parcourt ses occurrences (ou les cases où il est affiché). */
+  cycleOccurrences(entry) {
+    const key = familyKey(entry.word);
+    let els = this.groups.get(key)?.tokens || [];
+    if (!els.length || !this.groups.get(key).found) {
+      els = [...this.groups.values()].filter((g) => !g.found && g.best?.word === entry.word).flatMap((g) => g.tokens);
+    }
+    if (!els.length) { toast("Aucune case ne l'affiche en ce moment"); return; }
+    entry.cursor = ((entry.cursor ?? -1) + 1) % els.length;
+    const el = els[entry.cursor];
+    document.querySelectorAll(".w.focus").forEach((e) => e.classList.remove("focus"));
+    el.classList.add("focus");
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    setTimeout(() => el.classList.remove("focus"), 1300);
+  },
+
+  renderHistory() {
+    const ol = $("#history");
+    $("#guess-count").textContent = this.guesses.length;
+    if (!this.guesses.length) { ol.innerHTML = `<li class="empty">Tape un mot pour commencer.</li>`; return; }
+    const list = [...this.guesses];
+    if (this.sortByHeat) list.sort((a, b) => (b.hits ? 2 : b.heat ?? -1) - (a.hits ? 2 : a.heat ?? -1));
+    else list.reverse();
+    ol.innerHTML = list.map((h) => {
+      let res;
+      if (h.hits) res = `<span class="hits">× ${h.hits}</span>`;
+      else if (h.heat == null) res = `<span class="muted">…</span>`;
+      else {
+        const pct = Math.max(0, Math.min(1, (h.heat - SHOW_HEAT_MIN) / (0.8 - SHOW_HEAT_MIN)));
+        res = `<span class="heat" title="Proximité max : ${Math.round(h.heat * 100)}"><i style="width:${(pct * 100).toFixed(0)}%;background:${heatColor(Math.max(h.heat, NEAR_MIN))}"></i></span>`;
+      }
+      return `<li data-n="${h.n}"><span class="num">${h.n}</span><span class="word">${h.word}</span><span class="res">${res}</span></li>`;
+    }).join("");
+  },
+
+  updateProgress() {
+    const all = [...this.groups.values()];
+    const total = all.reduce((s, g) => s + g.count, 0);
+    const found = all.filter((g) => g.found).reduce((s, g) => s + g.count, 0);
+    const pct = total ? Math.round((found / total) * 100) : 0;
+    $("#progress-bar").style.width = (this.done ? 100 : pct) + "%";
+    $("#progress").textContent = this.done ? (this.solved ? "Trouvé !" : "Solution affichée")
+      : `${pct} % du texte dévoilé`;
+    $("#hint-count").textContent = this.hintsUsed ? `${this.hintsUsed} utilisé${this.hintsUsed > 1 ? "s" : ""}` : "";
+  },
+
+  checkWin(silent) {
+    if (this.done) return;
+    if (this.titleGroups.length && this.titleGroups.every((g) => g.found)) {
+      this.solved = true;
+      this.finish(silent);
+    }
+  },
+
+  finish(silent) {
+    this.done = true;
+    for (const g of this.groups.values()) if (!g.found) {
+      for (const el of g.tokens) { el.className = "w revealed-end"; el.textContent = el._word; el.removeAttribute("style"); }
+    }
+    $("#sheet").classList.add("solved");
+    document.querySelectorAll(".hint").forEach((b) => (b.disabled = true));
+    $("#btn-solution").disabled = true;
+    this.updateProgress();
+    if (!silent) {
+      if (this.solved) {
+        const stats = store.get("stats", { won: 0, total: 0 });
+        stats.won++; stats.total++; store.set("stats", stats);
+      }
+      const played = store.get("played", []);
+      if (!played.includes(this.artId)) { played.push(this.artId); store.set("played", played); }
+      this.save();
+      this.showEnd();
+    }
+  },
+
+  showEnd() {
+    const a = this.art;
+    $("#win-eyebrow").textContent = this.solved ? "Trouvé !" : "La réponse était";
+    $("#win-title").textContent = a.title;
+    $("#win-desc").textContent = a.desc || "";
+    $("#win-img").innerHTML = a.image ? `<img src="${a.image}" alt="">` : "";
+    const n = this.guesses.length;
+    $("#win-stats").textContent = this.solved
+      ? `En ${n} essai${n > 1 ? "s" : ""}${this.hintsUsed ? ` et ${this.hintsUsed} coup${this.hintsUsed > 1 ? "s" : ""} de pouce` : ", sans aide"}.`
+      : `Après ${n} essai${n > 1 ? "s" : ""}. La prochaine sera la bonne !`;
+    $("#win-link").href = "https://fr.wikipedia.org/wiki/" + encodeURIComponent(a.title.replace(/ /g, "_"));
+    $("#dlg-win").showModal();
+    if (this.solved) confetti();
+  },
+
+  giveUp(silent) {
+    if (this.done) return;
+    this.gaveUp = true;
+    if (!silent) {
+      const stats = store.get("stats", { won: 0, total: 0 }); stats.total++; store.set("stats", stats);
+    }
+    this.finish(silent);
+  },
+
+  useHint(kind, silent) {
+    if (this.done && !silent) return;
+    const out = $("#hint-out");
+    const add = (html) => { const p = document.createElement("p"); p.innerHTML = html; out.append(p); };
+    const a = this.art;
+    if (kind === "word") {
+      // un mot caché hors titre, de préférence fréquent et assez long
+      const cands = [...this.groups.values()].filter((g) => !g.found && !g.inTitle && g.count > 0 && g.sample.length > 3);
+      if (!cands.length) { toast("Plus aucun mot à dévoiler hors titre"); return; }
+      cands.sort((x, y) => y.count - x.count);
+      const g = shuffle(cands.slice(0, 12))[0];
+      this.giveWord(g, false);
+      this.scrollTo(g.tokens[0]);
+      this.feedback(`Coup de pouce : « ${g.sample.toLowerCase()} » dévoilé.`, "good");
+      this.updateProgress(); this.save();
+      return;
+    } else {
+      if (this.hintSet.has(kind)) return;
+      this.hintSet.add(kind);
+      document.querySelector(`.hint[data-hint="${kind}"]`).disabled = true;
+      if (kind === "desc") add(`<b>Définition :</b> ${a.desc ? escapeHtml(a.desc) : "<i>aucune description disponible</i>"}`);
+      if (kind === "letter") {
+        const initials = this.titleGroups.map((g) => `<b>${escapeHtml(g.sample[0].toUpperCase())}</b>… (${g.sample.length})`).join(" · ");
+        add(`<b>Titre :</b> ${initials}`);
+      }
+      if (kind === "image") {
+        if (a.image) add(`<img class="blurred" src="${a.image}" alt="Image de l'article" title="Clique pour déflouter">`);
+        else add("<i>Pas d'image pour cet article.</i>");
+      }
+    }
+    this.hintsUsed++;
+    if (!silent) { this.updateProgress(); this.save(); this.renderHistory(); }
+  },
+
+  giveWord(g, silent) {
+    if (!g) return;
+    this.reveal(g.key, null, silent);
+    g.tokens.forEach((el) => el.classList.add("given"));
+    this.givenWords.push(g.key);
+    this.hintsUsed++;
+  },
+
+  save() {
+    if (this.restoring) return;
+    const hints = [...this.hintSet];
+    store.set("game:" + this.artId, {
+      guesses: this.guesses.map((g) => g.word),
+      hints,
+      revealed: this.givenWords,
+      gaveUp: !!(this.done && !this.solved),
+    });
+  },
+
+  bindUI() {
+    $("#guess-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const inp = $("#guess-input");
+      const v = inp.value.trim();
+      inp.value = "";
+      if (v) this.guess(v);
+    });
+    $("#theme-chips").addEventListener("click", (e) => {
+      const c = e.target.closest(".chip"); if (!c) return;
+      this.themeKey = c.dataset.theme; store.set("theme", this.themeKey);
+      this.updateChips();
+      this.start();
+    });
+    $("#history").addEventListener("click", (e) => {
+      const li = e.target.closest("li[data-n]"); if (!li) return;
+      const h = this.guesses.find((x) => x.n === +li.dataset.n);
+      if (h) this.cycleOccurrences(h);
+    });
+    $("#btn-sort").addEventListener("click", () => {
+      this.sortByHeat = !this.sortByHeat;
+      $("#btn-sort").textContent = "Trier : " + (this.sortByHeat ? "proximité" : "récents");
+      this.renderHistory();
+    });
+    document.querySelectorAll(".hint").forEach((b) => b.addEventListener("click", () => this.useHint(b.dataset.hint)));
+    $("#hint-out").addEventListener("click", (e) => { if (e.target.matches("img.blurred")) e.target.classList.remove("blurred"); });
+    $("#btn-solution").addEventListener("click", () => {
+      if (confirm("Afficher la solution ? La partie sera terminée.")) this.giveUp();
+    });
+    $("#btn-new").addEventListener("click", () => this.start());
+    $("#win-next").addEventListener("click", () => { $("#dlg-win").close(); this.start(); });
+    $("#btn-share").addEventListener("click", async () => {
+      const url = location.href.split("#")[0] + "#" + this.artId;
+      const text = `Trouve cet article caché sur Cachépédie (${this.themes[this.artTheme].label}) : ${url}`;
+      try {
+        if (navigator.share && matchMedia("(pointer: coarse)").matches) await navigator.share({ text, url });
+        else { await navigator.clipboard.writeText(url); toast("Lien copié, envoie-le à tes potes !"); }
+      } catch { prompt("Copie ce lien :", url); }
+    });
+    $("#btn-help").addEventListener("click", () => $("#dlg-help").showModal());
+    $("#btn-theme").addEventListener("click", () => {
+      const cur = document.documentElement.dataset.theme
+        || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      const next = cur === "dark" ? "light" : "dark";
+      document.documentElement.dataset.theme = next; store.set("mode", next);
+    });
+    window.addEventListener("hashchange", () => {
+      const p = this.parseHash();
+      if (p && `${p.theme}-${p.idx}` !== this.artId) { this.themeKey = p.theme; this.start(p); }
+    });
+  },
+};
+
+function confetti() {
+  const box = document.createElement("div"); box.className = "confetti";
+  const colors = ["#e0603a", "#f0a35e", "#5a7bd8", "#2f8f5b", "#f3c94b"];
+  for (let i = 0; i < 90; i++) {
+    const c = document.createElement("i");
+    c.style.left = Math.random() * 100 + "vw";
+    c.style.background = colors[i % colors.length];
+    c.style.animationDuration = 1.8 + Math.random() * 1.8 + "s";
+    c.style.animationDelay = Math.random() * 0.5 + "s";
+    c.style.transform = `rotate(${Math.random() * 360}deg)`;
+    box.append(c);
+  }
+  document.body.append(box);
+  setTimeout(() => box.remove(), 4500);
+}
+
+function escapeHtml(s) { return s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]); }
+
+(function initMode() { const m = store.get("mode", null); if (m) document.documentElement.dataset.theme = m; })();
+Game.init();

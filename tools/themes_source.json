@@ -1,0 +1,67 @@
+{
+  "animaux": {
+    "label": "Animaux",
+    "emoji": "🦊",
+    "articles": ["Lion", "Tigre", "Éléphant d'Afrique", "Girafe", "Dauphin", "Requin blanc", "Pieuvre", "Manchot empereur", "Ours polaire", "Panda géant", "Loup gris", "Renard roux", "Chat", "Chien", "Cheval", "Vache", "Abeille", "Fourmi", "Papillon", "Crocodile", "Tortue", "Serpent", "Aigle royal", "Hibou", "Chauve-souris", "Kangourou", "Koala", "Gorille", "Chimpanzé", "Baleine bleue", "Hippopotame", "Rhinocéros", "Zèbre", "Chameau", "Hérisson", "Écureuil", "Lapin", "Grenouille", "Méduse", "Flamant rose", "Perroquet", "Paresseux", "Castor", "Hyène", "Guépard"]
+  },
+  "geographie": {
+    "label": "Pays & villes",
+    "emoji": "🌍",
+    "articles": ["France", "Japon", "Brésil", "Canada", "Australie", "Égypte", "Italie", "Espagne", "Mexique", "Inde", "Chine", "Russie", "Islande", "Maroc", "Argentine", "Norvège", "Grèce", "Suisse", "Belgique", "Paris", "Marseille", "Lyon", "Londres", "New York", "Tokyo", "Rome", "Venise", "Barcelone", "Berlin", "Moscou", "Istanbul", "Rio de Janeiro", "Sahara", "Amazone (fleuve)", "Everest", "Mont Blanc", "Himalaya", "Alpes", "Océan Pacifique", "Mer Méditerranée", "Antarctique", "Madagascar", "Corse", "Bretagne", "Seine"]
+  },
+  "histoire": {
+    "label": "Personnages historiques",
+    "emoji": "👑",
+    "articles": ["Napoléon Ier", "Jules César", "Cléopâtre VII", "Louis XIV", "Jeanne d'Arc", "Charlemagne", "Alexandre le Grand", "Christophe Colomb", "Marie-Antoinette d'Autriche", "Charles de Gaulle", "Winston Churchill", "Abraham Lincoln", "George Washington", "Gengis Khan", "Toutânkhamon", "Léonard de Vinci", "Albert Einstein", "Isaac Newton", "Marie Curie", "Galilée (savant)", "Mozart", "Ludwig van Beethoven", "Victor Hugo", "Molière", "William Shakespeare", "Pablo Picasso", "Vincent van Gogh", "Martin Luther King", "Nelson Mandela", "Gandhi", "Che Guevara", "Karl Marx", "Charles Darwin", "Louis Pasteur", "Napoléon III", "Henri IV (roi de France)", "Vercingétorix", "Attila", "Socrate", "Platon"]
+  },
+  "sciences": {
+    "label": "Sciences",
+    "emoji": "🔬",
+    "articles": ["Soleil", "Lune", "Mars (planète)", "Jupiter (planète)", "Saturne (planète)", "Terre", "Trou noir", "Galaxie", "Voie lactée", "Étoile", "Comète", "Big Bang", "Atome", "Électron", "Photon", "Gravitation", "Électricité", "Magnétisme", "Lumière", "Arc-en-ciel", "Volcan", "Séisme", "Tsunami", "Ouragan", "Glacier", "Photosynthèse", "ADN", "Cellule (biologie)", "Virus", "Bactérie", "Vaccin", "Dinosaure", "Évolution (biologie)", "Eau", "Oxygène", "Or", "Fer", "Diamant", "Pétrole", "Climat"]
+  },
+  "corps": {
+    "label": "Corps humain & santé",
+    "emoji": "🫀",
+    "articles": ["Cœur", "Cerveau", "Poumon", "Foie", "Rein", "Estomac", "Squelette humain", "Œil", "Oreille", "Peau", "Sang", "Dent", "Muscle", "Sommeil", "Rêve", "Grippe", "Rhume", "Allergie", "Diabète", "Cancer", "Paludisme", "Antibiotique", "Aspirine", "Hormone", "Mémoire (psychologie)"]
+  },
+  "cinema": {
+    "label": "Cinéma, séries & BD",
+    "emoji": "🎬",
+    "articles": ["Star Wars", "Le Seigneur des anneaux", "Harry Potter", "Titanic (film, 1997)", "Le Roi lion", "Toy Story", "Jurassic Park", "Retour vers le futur", "Le Parrain", "Matrix (film)", "Avatar (film, 2009)", "Les Dents de la mer", "E.T. l'extra-terrestre", "Le Fabuleux Destin d'Amélie Poulain", "Les Visiteurs", "Intouchables", "Bienvenue chez les Ch'tis", "Astérix", "Tintin", "Lucky Luke", "Les Schtroumpfs", "Spider-Man", "Batman", "Superman", "Mickey Mouse", "Les Simpson", "Friends", "Game of Thrones", "Breaking Bad", "Stranger Things", "James Bond", "Indiana Jones", "Shrek", "Pokémon", "Dragon Ball", "One Piece", "Naruto", "Charlie Chaplin", "Alfred Hitchcock", "Walt Disney"]
+  },
+  "musique": {
+    "label": "Musique",
+    "emoji": "🎸",
+    "articles": ["The Beatles", "Michael Jackson", "Elvis Presley", "Queen (groupe)", "Madonna (chanteuse)", "Daft Punk", "Johnny Hallyday", "Édith Piaf", "Serge Gainsbourg", "Jacques Brel", "Stromae", "Rolling Stones", "Nirvana (groupe)", "Bob Marley", "Beyoncé", "Rihanna", "Eminem", "Céline Dion", "ABBA", "Pink Floyd", "Piano", "Guitare", "Violon", "Batterie (instrument)", "Jazz", "Rock", "Hip-hop", "Reggae", "Opéra", "Orchestre symphonique"]
+  },
+  "sport": {
+    "label": "Sport",
+    "emoji": "⚽",
+    "articles": ["Football", "Rugby à XV", "Tennis", "Basket-ball", "Handball", "Volley-ball", "Cyclisme", "Tour de France", "Jeux olympiques", "Coupe du monde de football", "Natation", "Ski alpin", "Judo", "Boxe anglaise", "Formule 1", "Golf", "Pétanque", "Marathon (sport)", "Échecs", "Surf", "Escalade", "Zinédine Zidane", "Kylian Mbappé", "Lionel Messi", "Cristiano Ronaldo", "Usain Bolt", "Roger Federer", "Rafael Nadal", "Michael Jordan", "Muhammad Ali", "Teddy Riner", "Tony Parker", "Paris Saint-Germain Football Club", "Olympique de Marseille", "Real Madrid Club de Fútbol"]
+  },
+  "cuisine": {
+    "label": "Cuisine",
+    "emoji": "🥐",
+    "articles": ["Pizza", "Croissant", "Baguette (pain)", "Fromage", "Camembert", "Chocolat", "Café", "Thé", "Vin", "Bière", "Champagne (vin)", "Crêpe", "Ratatouille", "Bouillabaisse", "Raclette", "Fondue savoyarde", "Couscous", "Sushi", "Hamburger", "Frite", "Pâtes alimentaires", "Riz", "Pomme de terre", "Tomate", "Pomme", "Banane", "Fraise", "Miel", "Sucre", "Sel alimentaire", "Macaron", "Tarte Tatin", "Quiche lorraine", "Mayonnaise", "Vanille"]
+  },
+  "monuments": {
+    "label": "Monuments & lieux",
+    "emoji": "🗼",
+    "articles": ["Tour Eiffel", "Arc de triomphe de l'Étoile", "Cathédrale Notre-Dame de Paris", "Musée du Louvre", "Château de Versailles", "Mont-Saint-Michel", "Colisée", "Tour de Pise", "Pyramides de Gizeh", "Sphinx de Gizeh", "Grande Muraille", "Taj Mahal", "Statue de la Liberté", "Machu Picchu", "Stonehenge", "Acropole d'Athènes", "Big Ben", "Sagrada Família", "Kremlin de Moscou", "Christ Rédempteur", "Opéra de Sydney", "Burj Khalifa", "Empire State Building", "Golden Gate Bridge", "Disneyland Paris", "Pont du Gard", "Château de Chambord", "Basilique du Sacré-Cœur de Montmartre", "Petra", "Angkor Vat"]
+  },
+  "mythologie": {
+    "label": "Mythes & légendes",
+    "emoji": "⚡",
+    "articles": ["Zeus", "Héraclès", "Athéna", "Poséidon", "Hadès", "Aphrodite", "Ulysse", "Achille", "Méduse (mythologie)", "Minotaure", "Pégase", "Prométhée", "Icare", "Thor", "Odin", "Loki", "Anubis", "Râ", "Roi Arthur", "Merlin (enchanteur)", "Excalibur", "Robin des Bois", "Dracula", "Vampire", "Loup-garou", "Dragon", "Licorne", "Sirène (mythologie)", "Atlantide", "Père Noël"]
+  },
+  "objets": {
+    "label": "Inventions & objets",
+    "emoji": "💡",
+    "articles": ["Roue", "Imprimerie", "Téléphone", "Internet", "Ordinateur", "Smartphone", "Télévision", "Radio", "Ampoule électrique", "Automobile", "Avion", "Train à grande vitesse", "Bicyclette", "Montgolfière", "Fusée", "Satellite artificiel", "Appareil photographique", "Cinéma", "Boussole", "Horloge", "Lunettes", "Parapluie", "Réfrigérateur", "Machine à vapeur", "Moteur à combustion interne", "Microscope", "Télescope", "Dynamite", "Papier", "Jeans"]
+  },
+  "jeux": {
+    "label": "Jeux vidéo & jeux",
+    "emoji": "🎮",
+    "articles": ["Mario (personnage)", "The Legend of Zelda", "Tetris", "Minecraft", "Fortnite", "Pac-Man", "Sonic the Hedgehog", "Super Mario Bros.", "Grand Theft Auto V", "League of Legends", "Les Sims", "Call of Duty", "Nintendo", "PlayStation", "Game Boy", "Nintendo Switch", "Xbox", "Space Invaders", "Pong", "Street Fighter", "Monopoly", "Scrabble", "Jeu de go", "Rubik's Cube", "Lego", "Cartes à jouer", "Uno (jeu)", "Donjons et Dragons", "Poker", "Sudoku"]
+  }
+}

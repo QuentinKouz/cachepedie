@@ -1,0 +1,4 @@
+tools/build.log
+*.vec
+*.vec.gz
+__pycache__/
