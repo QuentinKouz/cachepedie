@@ -66,6 +66,30 @@ def clean_text(raw):
     return lines
 
 
+def display_title(src):
+    """Titre à deviner : le nom court de la liste, sans la précision entre parenthèses."""
+    return re.sub(r"\s*\(.*?\)\s*$", "", src).strip()
+
+
+def fix_titles(arts, sources):
+    """Anciennes données : titre canonique → nom court de la liste source."""
+    canon_of = {}
+    for b in range(0, len(sources), 50):
+        batch = sources[b:b + 50]
+        q = api({"action": "query", "titles": "|".join(batch), "redirects": 1})["query"]
+        redir = {r["from"]: r["to"] for r in q.get("redirects", [])}
+        redir.update({n["from"]: n["to"] for n in q.get("normalized", [])})
+        for t in batch:
+            canon_of[redir.get(redir.get(t, t), redir.get(t, t))] = t
+        time.sleep(1)
+    for a in arts:
+        canon = a.get("wiki", a["title"])
+        a["wiki"] = canon
+        a["title"] = display_title(canon_of.get(canon, canon))
+        if a["title"] != canon:
+            print(f"  titre : {canon} -> {a['title']}", flush=True)
+
+
 def main():
     themes = json.loads(SRC.read_text(encoding="utf-8"))
     (OUT / "articles").mkdir(parents=True, exist_ok=True)
@@ -75,6 +99,9 @@ def main():
         done_file = OUT / "articles" / f"{key}.json"
         if done_file.exists():
             arts = json.loads(done_file.read_text(encoding="utf-8"))
+            if any("wiki" not in a for a in arts):
+                fix_titles(arts, theme["articles"])
+                done_file.write_text(json.dumps(arts, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
             index[key] = {"label": theme["label"], "emoji": theme["emoji"], "count": len(arts)}
             continue
         arts = []
@@ -113,7 +140,8 @@ def main():
                     print("  !! trop court :", canon, words)
                     continue
                 arts.append({
-                    "title": canon,
+                    "title": display_title(t),
+                    "wiki": canon,
                     "desc": page.get("description", ""),
                     "image": page.get("thumbnail", {}).get("source", ""),
                     "paras": paras,

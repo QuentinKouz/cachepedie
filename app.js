@@ -404,7 +404,7 @@ const Game = {
     $("#win-stats").textContent = this.solved
       ? `En ${n} essai${n > 1 ? "s" : ""}${this.hintsUsed ? ` et ${this.hintsUsed} coup${this.hintsUsed > 1 ? "s" : ""} de pouce` : ", sans aide"}.`
       : `Après ${n} essai${n > 1 ? "s" : ""}. La prochaine sera la bonne !`;
-    $("#win-link").href = "https://fr.wikipedia.org/wiki/" + encodeURIComponent(a.title.replace(/ /g, "_"));
+    $("#win-link").href = "https://fr.wikipedia.org/wiki/" + encodeURIComponent((a.wiki || a.title).replace(/ /g, "_"));
     $("#dlg-win").showModal();
     if (this.solved) confetti();
   },
@@ -425,9 +425,12 @@ const Game = {
     const a = this.art;
     if (kind === "word") {
       // un mot caché hors titre, de préférence fréquent et assez long
-      const cands = [...this.groups.values()].filter((g) => !g.found && !g.inTitle && g.count > 0 && g.sample.length > 3);
+      const open = [...this.groups.values()].filter((g) => !g.found && !g.inTitle && g.count > 0 && !/^\d+$/.test(g.sample));
+      let cands = open.filter((g) => g.sample.length >= 6);
+      if (!cands.length) cands = open.filter((g) => g.sample.length > 3);
       if (!cands.length) { toast("Plus aucun mot à dévoiler hors titre"); return; }
-      cands.sort((x, y) => y.count - x.count);
+      // les mots fréquents et longs sont les plus parlants
+      cands.sort((x, y) => (y.count * 2 + y.sample.length / 3) - (x.count * 2 + x.sample.length / 3));
       const g = shuffle(cands.slice(0, 12))[0];
       this.giveWord(g, false);
       this.scrollTo(g.tokens[0]);
