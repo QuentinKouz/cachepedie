@@ -38,5 +38,10 @@
   "label": "Sport",
   "emoji": "⚽",
   "count": 92
+ },
+ "cuisine": {
+  "label": "Cuisine",
+  "emoji": "🥐",
+  "count": 99
  }
 }
