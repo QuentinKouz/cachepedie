@@ -93,5 +93,15 @@
   "label": "Marques & entreprises",
   "emoji": "🏷️",
   "count": 99
+ },
+ "metiers": {
+  "label": "Métiers",
+  "emoji": "🧑‍🔧",
+  "count": 97
+ },
+ "fetes": {
+  "label": "Fêtes & traditions",
+  "emoji": "🎉",
+  "count": 78
  }
 }
