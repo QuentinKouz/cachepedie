@@ -6,6 +6,18 @@
 const Duel = (() => {
   const PREFIX = "cachepedie-duel-";
   const PEER_SRC = "https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js";
+  // plusieurs serveurs STUN + relais TURN : indispensable quand les joueurs sont sur des réseaux différents (4G, box…)
+  const PEER_OPTS = {
+    debug: 0,
+    config: {
+      iceServers: [
+        { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302", "stun:stun.cloudflare.com:3478"] },
+        { urls: ["turn:eu-0.turn.peerjs.com:3478", "turn:us-0.turn.peerjs.com:3478"], username: "peerjs", credential: "peerjsp" },
+      ],
+      sdpSemantics: "unified-plan",
+    },
+  };
+  const JOIN_TIMEOUT = 15000;
   const MODES = {
     stop: { label: "Premier qui trouve gagne", grace: 0 },
     g30: { label: "30 s de grâce après le 1er", grace: 30 },
@@ -59,7 +71,7 @@ const Duel = (() => {
     try { await loadPeer(); } catch (e) { setError(e.message); return; }
     const tryOpen = (attempt) => {
       code = newCode();
-      peer = new window.Peer(PREFIX + code, { debug: 0 });
+      peer = new window.Peer(PREFIX + code, PEER_OPTS);
       peer.on("open", (id) => {
         isHost = true; myId = id; myName = name;
         players = { [id]: { name, score: 0, pct: 0, n: 0, solved: false, ms: null, gained: 0 } };
@@ -78,22 +90,41 @@ const Duel = (() => {
     tryOpen(0);
   }
 
-  async function join(c) {
+  let joinTimer = null;
+  async function join(c, attempt = 0) {
     const name = getName(); if (!name) return;
     c = (c || $("#duel-code").value || "").trim().toUpperCase();
     if (!/^[A-Z]{4}$/.test(c)) { setError("Le code fait 4 lettres."); return; }
-    setError("Connexion…");
+    clearTimeout(joinTimer);
+    try { peer?.destroy(); } catch { /* */ }
+    setError(attempt ? "Nouvel essai de connexion…" : "Chargement…");
     try { await loadPeer(); } catch (e) { setError(e.message); return; }
-    peer = new window.Peer({ debug: 0 });
+    setError("Connexion au serveur…");
+    peer = new window.Peer(PEER_OPTS);
+    let opened = false;
+    const fail = (msg) => { clearTimeout(joinTimer); try { peer?.destroy(); } catch { /* */ } peer = null; setError(msg); };
+    joinTimer = setTimeout(() => {
+      if (opened) return;
+      if (attempt < 1) { join(c, attempt + 1); return; }
+      fail("La connexion n'aboutit pas. Vérifie que l'hôte a toujours la page ouverte (onglet au premier plan), ou essaie en wifi plutôt qu'en 4G.");
+    }, JOIN_TIMEOUT);
     peer.on("open", (id) => {
-      myId = id; myName = name; code = c; isHost = false;
+      myId = id; myName = name;
+      setError("Connexion à l'hôte…");
       hostConn = peer.connect(PREFIX + c, { reliable: true });
-      hostConn.on("open", () => { hostConn.send({ t: "hello", name }); enterRoom(); });
+      hostConn.on("open", () => {
+        opened = true; clearTimeout(joinTimer);
+        code = c; isHost = false;
+        hostConn.send({ t: "hello", name }); enterRoom();
+      });
       hostConn.on("data", handleClient);
-      hostConn.on("close", () => { window.toast?.("L'hôte a quitté la room"); leave(true); });
+      hostConn.on("close", () => { if (opened) { window.toast?.("L'hôte a quitté la room"); leave(true); } });
+      hostConn.on("iceStateChanged", (st) => { if (st === "failed" && !opened) fail("Connexion directe impossible entre vos réseaux. Essayez tous en wifi, ou change d'hôte."); });
     });
     peer.on("error", (e) => {
-      setError(e.type === "peer-unavailable" ? "Room introuvable : vérifie le code." : "Erreur réseau : " + (e.type || e.message));
+      if (opened) return;
+      if (e.type === "peer-unavailable") fail("Room introuvable : vérifie le code (ou l'hôte a fermé sa page).");
+      else fail("Erreur réseau : " + (e.type || e.message));
     });
   }
 
@@ -285,6 +316,7 @@ const Duel = (() => {
     try { const n = JSON.parse(localStorage.getItem("cpd:name") || "null"); if (n) $("#duel-name").value = n; } catch { /* */ }
     if (prefillCode) $("#duel-code").value = prefillCode;
     setError("");
+    loadPeer().catch(() => {}); // on précharge la lib pendant que le joueur tape son pseudo
     $("#dlg-duel").showModal();
     $(prefillCode ? "#duel-join" : "#duel-name").focus();
   }
