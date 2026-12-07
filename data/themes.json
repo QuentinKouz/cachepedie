@@ -58,5 +58,10 @@
   "label": "Inventions & objets",
   "emoji": "💡",
   "count": 97
+ },
+ "jeux": {
+  "label": "Jeux vidéo & jeux",
+  "emoji": "🎮",
+  "count": 87
  }
 }
