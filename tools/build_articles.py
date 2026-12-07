@@ -85,7 +85,8 @@ def fix_titles(arts, sources):
     for a in arts:
         canon = a.get("wiki", a["title"])
         a["wiki"] = canon
-        a["title"] = display_title(canon_of.get(canon, canon))
+        a["src"] = canon_of.get(canon, canon)
+        a["title"] = display_title(a["src"])
         if a["title"] != canon:
             print(f"  titre : {canon} -> {a['title']}", flush=True)
 
@@ -97,16 +98,16 @@ def main():
     for key, theme in themes.items():
         print(f"== {theme['label']}", flush=True)
         done_file = OUT / "articles" / f"{key}.json"
+        arts = []
         if done_file.exists():
             arts = json.loads(done_file.read_text(encoding="utf-8"))
-            if any("wiki" not in a for a in arts):
+            if any("src" not in x for x in arts):
                 fix_titles(arts, theme["articles"])
-                done_file.write_text(json.dumps(arts, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-            index[key] = {"label": theme["label"], "emoji": theme["emoji"], "count": len(arts)}
-            continue
-        arts = []
-        seen = set()
-        titles = theme["articles"]
+        have = {x["src"] for x in arts}
+        seen = {x["wiki"] for x in arts}
+        titles = [t for t in theme["articles"] if t not in have]
+        if titles:
+            print(f"  {len(titles)} article(s) à récupérer", flush=True)
         for b in range(0, len(titles), 20):
             batch = titles[b:b + 20]
             d = api({
@@ -140,6 +141,7 @@ def main():
                     print("  !! trop court :", canon, words)
                     continue
                 arts.append({
+                    "src": t,
                     "title": display_title(t),
                     "wiki": canon,
                     "desc": page.get("description", ""),
@@ -148,6 +150,7 @@ def main():
                 })
                 print(f"  ok {canon} ({words} mots)", flush=True)
             time.sleep(1)
+            done_file.write_text(json.dumps(arts, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
         (OUT / "articles" / f"{key}.json").write_text(
             json.dumps(arts, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
         index[key] = {"label": theme["label"], "emoji": theme["emoji"], "count": len(arts)}

@@ -1,1 +1,7 @@
-{"animaux": {"label": "Animaux", "emoji": "🦊", "count": 45}}
+{
+ "animaux": {
+  "label": "Animaux",
+  "emoji": "🦊",
+  "count": 102
+ }
+}
