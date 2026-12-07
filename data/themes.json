@@ -23,5 +23,10 @@
   "label": "Corps humain & santé",
   "emoji": "🫀",
   "count": 62
+ },
+ "cinema": {
+  "label": "Cinéma, séries & BD",
+  "emoji": "🎬",
+  "count": 106
  }
 }
