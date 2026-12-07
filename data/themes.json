@@ -8,5 +8,10 @@
   "label": "Pays & villes",
   "emoji": "🌍",
   "count": 128
+ },
+ "histoire": {
+  "label": "Personnages historiques",
+  "emoji": "👑",
+  "count": 105
  }
 }
