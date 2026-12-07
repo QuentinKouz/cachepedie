@@ -315,3 +315,11 @@ dialog form { margin-top: 12px; text-align: center; }
 .duel-table td { padding: 6px 4px; border-bottom: 1px solid var(--line); }
 .duel-table tr.me td { font-weight: 700; }
 .duel-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.duel-cfg { margin-bottom: 10px; }
+.duel-label { display: flex; justify-content: space-between; align-items: center; font-size: 13.5px; margin-bottom: 6px; }
+.duel-themes { display: flex; flex-wrap: wrap; gap: 5px; max-height: 150px; overflow-y: auto; margin-bottom: 8px; }
+.tchip { border: 1px solid var(--line); background: var(--paper); color: inherit; border-radius: 999px; padding: 4px 9px; font-size: 12.5px; cursor: pointer; }
+.tchip[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.tchip:disabled { cursor: default; opacity: .8; }
+.tchip:disabled[aria-pressed="false"] { display: none; }
+.check { display: flex; gap: 8px; align-items: center; font-size: 13.5px; cursor: pointer; }

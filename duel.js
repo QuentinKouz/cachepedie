@@ -17,6 +17,9 @@ const Duel = (() => {
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
+  // réglages de la room (choisis par l'hôte) : thèmes (vide = tous) et thème caché
+  let cfg = { themes: [], mystery: false };
+  try { cfg = { ...cfg, ...JSON.parse(localStorage.getItem("cpd:duelcfg") || "{}") }; } catch { /* */ }
   let isHost = false, code = null, myId = null, myName = "", base = "";
   let players = {};                // id → { name, score, pct, n, solved, ms, gained }
   const gone = {};                 // joueurs déconnectés : on garde leur score s'ils reviennent
@@ -73,7 +76,7 @@ const Duel = (() => {
   function broadcastState() {
     if (!isHost) return;
     clearTimeout(stateTimer);
-    stateTimer = setTimeout(() => { sendAll({ t: "state", players, round }); render(); }, 150);
+    stateTimer = setTimeout(() => { sendAll({ t: "state", players, round, cfg }); render(); }, 150);
   }
 
   async function create() {
@@ -203,7 +206,10 @@ const Duel = (() => {
       return;
     }
     if (!p) return;
-    if (m.t === "progress" && !p.solved) { p.pct = m.pct; p.n = m.n; broadcastState(); }
+    if (m.t === "gaveup" && round && round.state !== "over" && !p.solved) {
+      p.gaveUp = true; p.pct = 0; broadcastState(); maybeEndRound(); return;
+    }
+    if (m.t === "progress" && !p.solved && !p.gaveUp) { p.pct = m.pct; p.n = m.n; broadcastState(); }
     if (m.t === "solved" && round && round.state !== "over" && !p.solved) {
       p.solved = true; p.ms = m.ms; p.pct = 100;
       const first = Object.values(players).filter((x) => x.solved).length === 1;
@@ -220,13 +226,13 @@ const Duel = (() => {
   function maybeEndRound() {
     if (!isHost || !round || round.state === "over") return;
     const all = Object.values(players);
-    if (all.length && all.every((x) => x.solved)) endRound();
+    if (all.length && all.every((x) => x.solved || x.gaveUp)) endRound();
   }
 
   function startRound() {
     if (!isHost) return;
     const themes = Game.themes;
-    const keys = Game.isAll() ? Object.keys(themes) : [Game.themeKey];
+    const keys = cfg.themes.filter((k) => themes[k]).length ? cfg.themes.filter((k) => themes[k]) : Object.keys(themes);
     let theme, idx, tries = 0;
     do {
       theme = keys[(Math.random() * keys.length) | 0];
@@ -234,8 +240,8 @@ const Duel = (() => {
     } while (usedArticles.has(theme + idx) && ++tries < 50);
     usedArticles.add(theme + idx);
     const mode = $("#duel-mode").value;
-    round = { no: (round?.no || 0) + 1, theme, idx, mode, state: "play", graceEnds: 0, mystery: Game.mystery };
-    for (const p of Object.values(players)) Object.assign(p, { pct: 0, n: 0, solved: false, ms: null, gained: 0 });
+    round = { no: (round?.no || 0) + 1, theme, idx, mode, state: "play", graceEnds: 0, mystery: cfg.mystery };
+    for (const p of Object.values(players)) Object.assign(p, { pct: 0, n: 0, solved: false, gaveUp: false, ms: null, gained: 0 });
     sendAll({ t: "start", round });
     onStart(round);
     broadcastState();
@@ -251,6 +257,8 @@ const Duel = (() => {
         const rank = solvers.indexOf(p) + 1;
         const speed = Math.max(0, 100 - Math.floor(p.ms / 3000)); // -1 point toutes les 3 s
         p.gained = 50 + speed + (rank === 1 ? 50 : rank === 2 ? 20 : rank === 3 ? 10 : 0);
+      } else if (p.gaveUp) {
+        p.gained = 0; // abandon : solution vue, pas de points
       } else {
         p.gained = Math.floor((p.pct || 0) / 5); // lot de consolation : jusqu'à 20 points
       }
@@ -262,7 +270,7 @@ const Duel = (() => {
 
   // ------------------------------------------------------------ messages reçus (invité)
   function handleClient(m) {
-    if (m.t === "state") { players = m.players; round = m.round; render(); }
+    if (m.t === "state") { players = m.players; round = m.round; if (m.cfg) cfg = m.cfg; render(); }
     if (m.t === "start") onStart(m.round);
     if (m.t === "grace") onGrace(m.seconds);
     if (m.t === "closed") { window.toast?.("L'hôte a fermé la room"); leave(true); return; }
@@ -293,13 +301,14 @@ const Duel = (() => {
   }
 
   // appelés par le jeu
+  function onGaveUp() { toHost({ t: "gaveup" }); }
   function onSolved() {
     const ms = Math.round(performance.now() - localStart);
     window.toast?.(`Trouvé en ${fmt(ms)} !`);
     toHost({ t: "solved", ms });
   }
   function onProgress(pct, n) {
-    if (!code || !round || round.state === "over" || Game.solved) return;
+    if (!code || !round || round.state === "over" || Game.done) return;
     const now = Date.now();
     const send = () => { lastSent = Date.now(); toHost({ t: "progress", pct, n }); };
     clearTimeout(sendTimer);
@@ -322,22 +331,39 @@ const Duel = (() => {
     $("#duel-code-label").textContent = code;
     $("#duel-host").hidden = !isHost;
     $("#duel-wait").hidden = isHost;
-    const t = Game.themeKey === "tout" ? { emoji: "🎲", label: "Tous les thèmes" }
-      : Game.mystery ? { emoji: "🕶️", label: "Thème mystère (caché)" } : Game.themes[Game.themeKey];
-    $("#duel-theme").textContent = `${t.emoji} ${t.label}`;
+    renderThemes();
     const busy = round && round.state !== "over";
     $("#duel-start").disabled = busy;
     $("#duel-start").textContent = round ? "Manche suivante" : "Lancer la manche";
     const list = Object.entries(players).sort((a, b) => b[1].score - a[1].score);
     $("#duel-players").innerHTML = list.map(([id, p]) => `
       <li class="${id === myId ? "me" : ""}">
-        <span class="pname">${p.solved ? "✅" : busy ? "⏳" : "👤"} ${esc(p.name)}${id === myId ? " <i>(toi)</i>" : ""}</span>
+        <span class="pname">${p.solved ? "✅" : p.gaveUp ? "🏳️" : busy ? "⏳" : "👤"} ${esc(p.name)}${id === myId ? " <i>(toi)</i>" : ""}</span>
         <span class="pscore">${p.score} pts</span>
         <span class="pbar"><i style="width:${p.pct || 0}%"></i></span>
         <span class="pmeta">${busy || round ? `${p.pct || 0} % · ${p.n || 0} essai${p.n > 1 ? "s" : ""}${p.solved && p.ms != null ? ` · ${fmt(p.ms)}` : ""}` : "prêt"}</span>
       </li>`).join("");
     renderStatus();
   }
+  /** Pastilles de thèmes de la room : l'hôte coche, les invités voient la sélection. */
+  function renderThemes() {
+    const th = Game.themes, sel = new Set(cfg.themes.filter((k) => th[k]));
+    const box = $("#duel-themes");
+    box.innerHTML = Object.entries(th).map(([k, t]) =>
+      `<button type="button" class="tchip" data-k="${k}" aria-pressed="${sel.has(k)}" ${isHost ? "" : "disabled"}>${t.emoji} ${esc(t.label)}</button>`).join("");
+    $("#duel-mystery").checked = !!cfg.mystery;
+    $("#duel-mystery").disabled = !isHost;
+    const n = sel.size;
+    $("#duel-themes-sum").textContent = (n === 0 ? "Tous les thèmes" : n === 1 ? `${th[[...sel][0]].emoji} ${th[[...sel][0]].label}` : `${n} thèmes`)
+      + (cfg.mystery ? " · 🕶️ caché" : "");
+    box.hidden = !isHost && n === 0;
+  }
+  function setCfg(patch) {
+    cfg = { ...cfg, ...patch };
+    try { localStorage.setItem("cpd:duelcfg", JSON.stringify(cfg)); } catch { /* */ }
+    renderThemes(); broadcastState();
+  }
+
   function renderStatus() {
     const el = $("#duel-status");
     if (!round) { el.textContent = isHost ? "Choisis un thème et un mode, puis lance la manche." : "En attente de l'hôte…"; el.className = "duel-status"; return; }
@@ -358,7 +384,7 @@ const Duel = (() => {
     $("#duel-end-link").href = "https://fr.wikipedia.org/wiki/" + encodeURIComponent((a.wiki || a.title).replace(/ /g, "_"));
     $("#duel-end-round").innerHTML = list.map(([id, p], i) => `
       <tr class="${id === myId ? "me" : ""}"><td>${["🥇", "🥈", "🥉"][i] || i + 1}</td><td>${esc(p.name)}</td>
-      <td>${p.solved ? fmt(p.ms) : `${p.pct || 0} %`}</td><td class="num">+${p.gained}</td></tr>`).join("");
+      <td>${p.solved ? fmt(p.ms) : p.gaveUp ? "abandon" : `${p.pct || 0} %`}</td><td class="num">+${p.gained}</td></tr>`).join("");
     $("#duel-end-total").innerHTML = total.map(([id, p], i) => `
       <tr class="${id === myId ? "me" : ""}"><td>${i + 1}</td><td>${esc(p.name)}</td><td class="num">${p.score} pts</td></tr>`).join("");
     $("#duel-end-next").hidden = !isHost;
@@ -387,6 +413,14 @@ const Duel = (() => {
       try { await navigator.clipboard.writeText(inviteUrl()); window.toast?.("Lien d'invitation copié !"); }
       catch { prompt("Copie ce lien :", inviteUrl()); }
     });
+    $("#duel-themes").addEventListener("click", (e) => {
+      const b = e.target.closest(".tchip"); if (!b || !isHost) return;
+      if (round && round.state !== "over") { window.toast?.("Les thèmes changeront à la prochaine manche"); }
+      const set = new Set(cfg.themes); set.has(b.dataset.k) ? set.delete(b.dataset.k) : set.add(b.dataset.k);
+      setCfg({ themes: [...set] });
+    });
+    $("#duel-themes-all").addEventListener("click", () => isHost && setCfg({ themes: [] }));
+    $("#duel-mystery").addEventListener("change", (e) => isHost && setCfg({ mystery: e.target.checked }));
     $("#duel-mode").innerHTML = Object.entries(MODES).map(([k, m]) => `<option value="${k}">${m.label}</option>`).join("");
     $("#duel-mode").value = "g30";
     window.addEventListener("pagehide", () => { if (code && links.length) { if (isHost) pub("meta", null, { retain: true }); else pub("host", { t: "bye", from: myId }); } });
@@ -395,7 +429,7 @@ const Duel = (() => {
 
   return {
     bind,
-    onSolved, onProgress,
+    onSolved, onProgress, onGaveUp,
     onThemeChange: () => render(),
     inRoom: () => !!code,
     busy: () => !!(code && round && round.state !== "over"),

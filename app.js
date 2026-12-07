@@ -472,7 +472,7 @@ const Game = {
   get points() { return this.earned - this.spent; },
   /** Prix d'une aide ; la solution devient gratuite après FREE_SOLUTION_AFTER essais. */
   costOf(kind) {
-    if (kind === "solution" && this.guesses.length >= FREE_SOLUTION_AFTER) return 0;
+    if (kind === "solution" && (this.duel || this.guesses.length >= FREE_SOLUTION_AFTER)) return 0;
     return COST[kind];
   },
   canAfford(kind) { return this.points >= this.costOf(kind); },
@@ -500,7 +500,7 @@ const Game = {
     const free = FREE_SOLUTION_AFTER - this.guesses.length;
     sol.classList.toggle("locked", locked);
     sol.disabled = this.done || locked;
-    sol.textContent = !locked
+    sol.textContent = this.duel ? "🏳️ Abandonner la manche (0 point)" : !locked
       ? `Voir la solution${cost ? ` · ${cost} ⭐` : ""}`
       : `🔒 Solution : ${cost} ⭐ (ou gratuite dans ${free} essai${free > 1 ? "s" : ""})`;
   },
@@ -523,7 +523,7 @@ const Game = {
     $("#btn-solution").disabled = true;
     this.updateProgress();
     if (!silent && this.duel) {
-      if (this.solved) { confetti(); window.Duel?.onSolved(); }
+      if (this.solved) { confetti(); window.Duel?.onSolved(); } else window.Duel?.onGaveUp();
       return;
     }
     if (!silent) {
@@ -647,7 +647,7 @@ const Game = {
     });
     $("#theme-chips").addEventListener("click", (e) => {
       const c = e.target.closest(".chip"); if (!c) return;
-      if (window.Duel?.busy()) { toast("Termine la manche de duel d'abord"); return; }
+      if (window.Duel?.inRoom()) { toast("En duel, les thèmes se choisissent dans le panneau de la room"); return; }
       this.themeKey = c.dataset.theme; store.set("theme", this.themeKey);
       this.updateChips();
       window.Duel?.onThemeChange();
@@ -667,7 +667,8 @@ const Game = {
     $("#hint-out").addEventListener("click", (e) => { if (e.target.matches("img.blurred")) e.target.classList.remove("blurred"); });
     $("#btn-solution").addEventListener("click", () => {
       if (!this.canAfford("solution")) return;
-      if (confirm("Afficher la solution ? La partie sera terminée.")) { this.spent += this.costOf("solution"); this.giveUp(); }
+      const msg = this.duel ? "Abandonner la manche ? Tu verras la solution et tu marqueras 0 point." : "Afficher la solution ? La partie sera terminée.";
+      if (confirm(msg)) { this.spent += this.costOf("solution"); this.giveUp(); }
     });
     $("#btn-new").addEventListener("click", () => {
       if (window.Duel?.inRoom()) { toast("En duel, c'est l'hôte qui lance les manches"); return; }

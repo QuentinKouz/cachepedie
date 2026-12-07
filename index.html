@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=Inter:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 <header class="top">
@@ -51,12 +51,16 @@
       </div>
       <p class="duel-status" id="duel-status"></p>
       <ol class="duel-players" id="duel-players"></ol>
+      <div class="duel-cfg">
+        <div class="duel-label"><span>Thèmes : <b id="duel-themes-sum"></b></span><button type="button" class="link" id="duel-themes-all">Tous</button></div>
+        <div class="duel-themes" id="duel-themes"></div>
+        <label class="check"><input type="checkbox" id="duel-mystery"> 🕶️ Cacher le thème pendant la manche</label>
+      </div>
       <div class="duel-host" id="duel-host">
-        <p class="muted small">Thème : <b id="duel-theme"></b> <span class="muted">(choisis-le dans les pastilles)</span></p>
         <select id="duel-mode" aria-label="Mode de fin de manche"></select>
         <button class="primary" id="duel-start">Lancer la manche</button>
       </div>
-      <p class="muted small" id="duel-wait">L'hôte choisit le thème et lance les manches.</p>
+      <p class="muted small" id="duel-wait">L'hôte choisit les thèmes et lance les manches.</p>
       <button class="link danger-link" id="duel-leave">Quitter la room</button>
     </div>
     <form class="guess" id="guess-form" autocomplete="off">
@@ -158,8 +162,8 @@
 </dialog>
 
 <div class="toast" id="toast"></div>
-<script src="conj.js?v=6"></script>
-<script src="duel.js?v=6"></script>
-<script src="app.js?v=6"></script>
+<script src="conj.js?v=7"></script>
+<script src="duel.js?v=7"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>
