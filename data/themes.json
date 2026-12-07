@@ -53,5 +53,10 @@
   "label": "Mythes & légendes",
   "emoji": "⚡",
   "count": 84
+ },
+ "objets": {
+  "label": "Inventions & objets",
+  "emoji": "💡",
+  "count": 97
  }
 }
