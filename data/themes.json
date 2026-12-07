@@ -78,5 +78,10 @@
   "label": "France",
   "emoji": "🇫🇷",
   "count": 93
+ },
+ "espace": {
+  "label": "Espace",
+  "emoji": "🚀",
+  "count": 87
  }
 }

@@ -257,3 +257,15 @@ dialog form { margin-top: 12px; text-align: center; }
 .confetti i { position: absolute; top: -12px; width: 8px; height: 12px; border-radius: 2px; animation: fall linear forwards; }
 @keyframes fall { to { transform: translateY(105vh) rotate(720deg); opacity: .9; } }
 @media (prefers-reduced-motion: reduce) { .confetti { display: none; } .w.flash { animation: none; } }
+
+/* jauge chaud / froid */
+.history .heat { width: 64px; height: 8px; border-radius: 4px; }
+.history .heat i { border-radius: 4px; }
+.history .pct { width: 40px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; color: var(--ink); }
+.history .emo { font-size: 14px; width: 18px; text-align: center; }
+
+/* coups de pouce verrouillés */
+.hint.locked { opacity: 1; cursor: not-allowed; background: repeating-linear-gradient(135deg, var(--bg), var(--bg) 6px, var(--bg-2) 6px, var(--bg-2) 12px); }
+.hint.locked b::before { content: "🔒 "; }
+.hint.locked span.lock { color: var(--accent); font-weight: 600; }
+.danger.locked { cursor: not-allowed; }

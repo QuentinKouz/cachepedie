@@ -5,6 +5,8 @@
 // ---------------------------------------------------------------- réglages
 const NEAR_MIN = 0.33;     // similarité minimale pour afficher un mot proche dans une case
 const SHOW_HEAT_MIN = 0.2;  // en dessous, la jauge de chaleur reste vide
+// nombre d'essais avant de débloquer chaque aide ; « dévoiler un mot » revient tous les `wordEvery` essais
+const UNLOCK = { word: 10, wordEvery: 5, desc: 15, image: 25, letter: 35, solution: 40 };
 const STOP = new Set((
   "le la les l un une des de du d et ou à a au aux en dans par pour sur avec sans sous " +
   "qui que qu quoi dont où ce cet cette ces c se s sa son ses il elle ils elles on est sont " +
@@ -47,14 +49,37 @@ function toast(msg) {
   const t = $("#toast"); t.textContent = msg; t.classList.add("show");
   clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 1800);
 }
+// Échelle froid → chaud : bleu glacial, violet, jaune, orange, rouge (jamais de vert, réservé aux mots trouvés)
+const HEAT_STOPS = [
+  [0.15, [96, 165, 250]],   // bleu
+  [0.30, [129, 140, 248]],  // indigo
+  [0.40, [192, 132, 252]],  // violet
+  [0.50, [250, 204, 21]],   // jaune
+  [0.60, [251, 146, 60]],   // orange
+  [0.70, [248, 82, 82]],    // rouge
+  [0.80, [255, 40, 70]],    // rouge vif
+];
 function heatColor(sim) {
-  // de gris-bleu froid (0.27) à orange/rouge brûlant (≥0.75)
-  const x = Math.max(0, Math.min(1, (sim - NEAR_MIN) / (0.75 - NEAR_MIN)));
-  // froid : gris-bleu ; tiède : jaune ; brûlant : rouge (on évite le vert, réservé aux mots trouvés)
-  if (x < 0.3) return `hsl(215 ${18 + x * 60}% ${70 + x * 10}%)`;
-  const y = (x - 0.3) / 0.7;
-  return `hsl(${52 - y * 48} ${80 + y * 15}% ${68 - y * 8}%)`;
+  if (sim <= HEAT_STOPS[0][0]) return `rgb(${HEAT_STOPS[0][1]})`;
+  for (let i = 1; i < HEAT_STOPS.length; i++) {
+    const [s1, c1] = HEAT_STOPS[i], [s0, c0] = HEAT_STOPS[i - 1];
+    if (sim <= s1) {
+      const t = (sim - s0) / (s1 - s0);
+      return `rgb(${c0.map((v, k) => Math.round(v + (c1[k] - v) * t)).join(",")})`;
+    }
+  }
+  return `rgb(${HEAT_STOPS[HEAT_STOPS.length - 1][1]})`;
 }
+function heatEmoji(sim) {
+  sim = Math.round(sim * 100) / 100; // cohérent avec le pourcentage affiché
+  if (sim >= 0.7) return "🌋";
+  if (sim >= 0.6) return "🔥";
+  if (sim >= 0.5) return "🌡️";
+  if (sim >= 0.4) return "😐";
+  if (sim >= 0.3) return "🥶";
+  return "🧊";
+}
+const heatPct = (sim) => Math.max(0, Math.round(sim * 100));
 
 // ---------------------------------------------------------------- vecteurs
 const Vec = {
@@ -350,8 +375,11 @@ const Game = {
       if (h.hits) res = `<span class="hits">× ${h.hits}</span>`;
       else if (h.heat == null) res = `<span class="muted">…</span>`;
       else {
-        const pct = Math.max(0, Math.min(1, (h.heat - SHOW_HEAT_MIN) / (0.8 - SHOW_HEAT_MIN)));
-        res = `<span class="heat" title="Proximité max : ${Math.round(h.heat * 100)}"><i style="width:${(pct * 100).toFixed(0)}%;background:${heatColor(Math.max(h.heat, NEAR_MIN))}"></i></span>`;
+        const w = Math.max(0.04, Math.min(1, (h.heat - SHOW_HEAT_MIN) / (0.8 - SHOW_HEAT_MIN)));
+        const col = heatColor(h.heat);
+        res = `<span class="emo" aria-hidden="true">${heatEmoji(h.heat)}</span>`
+          + `<span class="heat" title="Proximité avec le mot le plus proche du texte"><i style="width:${(w * 100).toFixed(0)}%;background:${col}"></i></span>`
+          + `<span class="pct">${heatPct(h.heat)} %</span>`;
       }
       return `<li data-n="${h.n}"><span class="num">${h.n}</span><span class="word">${h.word}</span><span class="res">${res}</span></li>`;
     }).join("");
@@ -366,6 +394,35 @@ const Game = {
     $("#progress").textContent = this.done ? (this.solved ? "Trouvé !" : "Solution affichée")
       : `${pct} % du texte dévoilé`;
     $("#hint-count").textContent = this.hintsUsed ? `${this.hintsUsed} utilisé${this.hintsUsed > 1 ? "s" : ""}` : "";
+    this.updateHints();
+  },
+
+  /** Nombre d'essais nécessaires pour débloquer chaque aide. */
+  unlockAt(kind) {
+    if (kind === "word") return UNLOCK.word + UNLOCK.wordEvery * this.givenWords.length;
+    return UNLOCK[kind];
+  },
+  updateHints() {
+    const n = this.guesses.length;
+    const plural = (k) => `${k} essai${k > 1 ? "s" : ""}`;
+    document.querySelectorAll(".hint").forEach((b) => {
+      const kind = b.dataset.hint;
+      const desc = b.querySelector("span");
+      if (!b.dataset.desc) b.dataset.desc = desc.textContent;
+      const left = this.unlockAt(kind) - n;
+      const used = kind !== "word" && this.hintSet.has(kind);
+      const locked = !this.done && !used && left > 0;
+      b.classList.toggle("locked", locked);
+      b.disabled = this.done || used || locked;
+      desc.className = locked ? "lock" : "";
+      desc.textContent = locked ? `dans ${plural(left)}` : b.dataset.desc;
+    });
+    const sol = $("#btn-solution");
+    const left = UNLOCK.solution - n;
+    const locked = !this.done && left > 0;
+    sol.classList.toggle("locked", locked);
+    sol.disabled = this.done || locked;
+    sol.textContent = locked ? `🔒 Solution dans ${plural(left)}` : "Voir la solution";
   },
 
   checkWin(silent) {
@@ -423,6 +480,7 @@ const Game = {
 
   useHint(kind, silent) {
     if (this.done && !silent) return;
+    if (!silent && this.guesses.length < this.unlockAt(kind)) return; // aide encore verrouillée
     const out = $("#hint-out");
     const add = (html) => { const p = document.createElement("p"); p.innerHTML = html; out.append(p); };
     const a = this.art;
