@@ -33,5 +33,10 @@
   "label": "Musique",
   "emoji": "🎸",
   "count": 79
+ },
+ "sport": {
+  "label": "Sport",
+  "emoji": "⚽",
+  "count": 92
  }
 }
