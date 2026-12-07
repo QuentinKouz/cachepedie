@@ -18,5 +18,10 @@
   "label": "Sciences",
   "emoji": "🔬",
   "count": 91
+ },
+ "corps": {
+  "label": "Corps humain & santé",
+  "emoji": "🫀",
+  "count": 62
  }
 }
