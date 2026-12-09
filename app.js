@@ -256,6 +256,7 @@ const Game = {
 
   async start(pick, opts = {}) {
     this.duel = !!opts.duel; // manche de duel : pas de sauvegarde ni de reprise
+    this.noHints = this.duel && !!opts.noHints; // option de la room : coups de pouce désactivés
     pick = pick || await this.pickRandom();
     const arts = await this.loadTheme(pick.theme);
     const idx = Math.min(pick.idx, arts.length - 1);
@@ -532,12 +533,13 @@ const Game = {
       if (!b.dataset.desc) b.dataset.desc = desc.textContent;
       const cost = this.costOf(kind);
       const used = kind !== "word" && this.hintSet.has(kind);
-      const none = kind === "image" && !this.art?.image; // pas d'image : l'aide n'est pas proposée
+      const off = !!this.noHints; // room sans indices
+      const none = off || (kind === "image" && !this.art?.image); // pas d'image : l'aide n'est pas proposée
       const locked = !this.done && !used && !none && pts < cost;
       b.classList.toggle("locked", locked);
       b.disabled = this.done || used || locked || none;
       desc.className = locked ? "lock" : "";
-      desc.textContent = none ? "pas d'image pour cet article" : used ? "utilisé" : locked ? `${cost} ⭐ · il t'en manque ${cost - pts}` : `${b.dataset.desc} · ${cost} ⭐`;
+      desc.textContent = off ? "désactivé dans cette room" : none ? "pas d'image pour cet article" : used ? "utilisé" : locked ? `${cost} ⭐ · il t'en manque ${cost - pts}` : `${b.dataset.desc} · ${cost} ⭐`;
     });
     const sol = $("#btn-solution");
     const cost = this.costOf("solution");
@@ -609,6 +611,7 @@ const Game = {
 
   useHint(kind, silent) {
     if (this.done && !silent) return;
+    if (!silent && this.noHints) { toast("Les coups de pouce sont désactivés dans cette room"); return; }
     if (!silent && !this.canAfford(kind)) return; // pas assez de points
     if (kind === "image" && !this.art.image) { toast("Pas d'image pour cet article : rien n'est dépensé"); return; }
     const out = $("#hint-out");

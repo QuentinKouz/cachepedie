@@ -18,7 +18,7 @@ const Duel = (() => {
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
   // réglages de la room (choisis par l'hôte) : thèmes (vide = tous) et thème caché
-  let cfg = { themes: [], mystery: false };
+  let cfg = { themes: [], mystery: false, noHints: false };
   try { cfg = { ...cfg, ...JSON.parse(localStorage.getItem("cpd:duelcfg") || "{}") }; } catch { /* */ }
   let isHost = false, code = null, myId = null, myName = "", base = "";
   let players = {};                // id → { name, score, pct, n, solved, ms, gained }
@@ -240,7 +240,7 @@ const Duel = (() => {
     } while (usedArticles.has(theme + idx) && ++tries < 50);
     usedArticles.add(theme + idx);
     const mode = $("#duel-mode").value;
-    round = { no: (round?.no || 0) + 1, theme, idx, mode, state: "play", graceEnds: 0, mystery: cfg.mystery };
+    round = { no: (round?.no || 0) + 1, theme, idx, mode, state: "play", graceEnds: 0, mystery: cfg.mystery, noHints: cfg.noHints };
     for (const p of Object.values(players)) Object.assign(p, { pct: 0, n: 0, solved: false, gaveUp: false, ms: null, gained: 0 });
     sendAll({ t: "start", round });
     onStart(round);
@@ -281,7 +281,7 @@ const Duel = (() => {
   async function onStart(r) {
     round = r;
     $("#dlg-duel-end").open && $("#dlg-duel-end").close();
-    await Game.start({ theme: r.theme, idx: r.idx }, { duel: true, mystery: !!r.mystery });
+    await Game.start({ theme: r.theme, idx: r.idx }, { duel: true, mystery: !!r.mystery, noHints: !!r.noHints });
     localStart = performance.now();
     window.toast?.(`Manche ${r.no} : c'est parti !`);
     clearInterval(tick); tick = setInterval(renderStatus, 500);
@@ -353,9 +353,11 @@ const Duel = (() => {
       `<button type="button" class="tchip" data-k="${k}" aria-pressed="${sel.has(k)}" ${isHost ? "" : "disabled"}>${t.emoji} ${esc(t.label)}</button>`).join("");
     $("#duel-mystery").checked = !!cfg.mystery;
     $("#duel-mystery").disabled = !isHost;
+    $("#duel-nohints").checked = !!cfg.noHints;
+    $("#duel-nohints").disabled = !isHost;
     const n = sel.size;
     $("#duel-themes-sum").textContent = (n === 0 ? "Tous les thèmes" : n === 1 ? `${th[[...sel][0]].emoji} ${th[[...sel][0]].label}` : `${n} thèmes`)
-      + (cfg.mystery ? " · 🕶️ caché" : "");
+      + (cfg.mystery ? " · 🕶️ caché" : "") + (cfg.noHints ? " · 🚫 sans indices" : "");
     box.hidden = !isHost && n === 0;
   }
   function setCfg(patch) {
@@ -421,6 +423,7 @@ const Duel = (() => {
     });
     $("#duel-themes-all").addEventListener("click", () => isHost && setCfg({ themes: [] }));
     $("#duel-mystery").addEventListener("change", (e) => isHost && setCfg({ mystery: e.target.checked }));
+    $("#duel-nohints").addEventListener("change", (e) => isHost && setCfg({ noHints: e.target.checked }));
     $("#duel-mode").innerHTML = Object.entries(MODES).map(([k, m]) => `<option value="${k}">${m.label}</option>`).join("");
     $("#duel-mode").value = "g30";
     window.addEventListener("pagehide", () => { if (code && links.length) { if (isHost) pub("meta", null, { retain: true }); else pub("host", { t: "bye", from: myId }); } });
