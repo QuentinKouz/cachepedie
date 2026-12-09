@@ -488,11 +488,12 @@ const Game = {
       if (!b.dataset.desc) b.dataset.desc = desc.textContent;
       const cost = this.costOf(kind);
       const used = kind !== "word" && this.hintSet.has(kind);
-      const locked = !this.done && !used && pts < cost;
+      const none = kind === "image" && !this.art?.image; // pas d'image : l'aide n'est pas proposée
+      const locked = !this.done && !used && !none && pts < cost;
       b.classList.toggle("locked", locked);
-      b.disabled = this.done || used || locked;
+      b.disabled = this.done || used || locked || none;
       desc.className = locked ? "lock" : "";
-      desc.textContent = used ? "utilisé" : locked ? `${cost} ⭐ · il t'en manque ${cost - pts}` : `${b.dataset.desc} · ${cost} ⭐`;
+      desc.textContent = none ? "pas d'image pour cet article" : used ? "utilisé" : locked ? `${cost} ⭐ · il t'en manque ${cost - pts}` : `${b.dataset.desc} · ${cost} ⭐`;
     });
     const sol = $("#btn-solution");
     const cost = this.costOf("solution");
@@ -565,6 +566,7 @@ const Game = {
   useHint(kind, silent) {
     if (this.done && !silent) return;
     if (!silent && !this.canAfford(kind)) return; // pas assez de points
+    if (kind === "image" && !this.art.image) { toast("Pas d'image pour cet article : rien n'est dépensé"); return; }
     const out = $("#hint-out");
     const add = (html) => { const p = document.createElement("p"); p.innerHTML = html; out.append(p); };
     const a = this.art;
@@ -574,9 +576,17 @@ const Game = {
       let cands = open.filter((g) => g.sample.length >= 6);
       if (!cands.length) cands = open.filter((g) => g.sample.length > 3);
       if (!cands.length) { toast("Plus aucun mot à dévoiler hors titre"); return; }
-      // les mots fréquents et longs sont les plus parlants
-      cands.sort((x, y) => (y.count * 2 + y.sample.length / 3) - (x.count * 2 + x.sample.length / 3));
-      const g = shuffle(cands.slice(0, 12))[0];
+      // le mot le plus proche du sujet (vecteur moyen du titre) est le plus parlant ; sinon, fréquent et long
+      let g;
+      const tv = this.titleVector();
+      const sem = tv ? open.filter((x) => x.vec && x.sample.length > 3) : [];
+      if (sem.length) {
+        sem.sort((x, y) => dot(tv, y.vec) - dot(tv, x.vec));
+        g = shuffle(sem.slice(0, 3))[0];
+      } else {
+        cands.sort((x, y) => (y.count * 2 + y.sample.length / 3) - (x.count * 2 + x.sample.length / 3));
+        g = shuffle(cands.slice(0, 12))[0];
+      }
       this.giveWord(g, false);
       this.scrollTo(g.tokens[0]);
       this.feedback(`Coup de pouce : « ${g.sample.toLowerCase()} » dévoilé.`, "good");
@@ -587,7 +597,11 @@ const Game = {
       this.hintSet.add(kind);
       this.spent += COST[kind];
       document.querySelector(`.hint[data-hint="${kind}"]`).disabled = true;
-      if (kind === "desc") add(`<b>Définition :</b> ${a.desc ? escapeHtml(a.desc) : "<i>aucune description disponible</i>"}`);
+      if (kind === "desc") {
+        const n = this.revealFirstSentence(silent);
+        add(a.desc ? `<b>Définition :</b> ${escapeHtml(a.desc)}` : "<b>Début du texte dévoilé</b>");
+        if (n && !silent) this.feedback(`Début du texte : ${n} mot${n > 1 ? "s" : ""} dévoilé${n > 1 ? "s" : ""}.`, "good");
+      }
       if (kind === "letter") {
         const initials = this.titleGroups.map((g) => `<b>${escapeHtml(g.sample[0].toUpperCase())}</b>… (${g.sample.length})`).join(" · ");
         add(`<b>Titre :</b> ${initials}`);
@@ -599,6 +613,40 @@ const Game = {
     }
     this.hintsUsed++;
     if (!silent) { this.updateProgress(); this.save(); this.renderHistory(); }
+  },
+
+  /** Vecteur moyen des mots du titre (le « sujet »), null si les vecteurs ne sont pas prêts. */
+  titleVector() {
+    const vs = this.titleGroups.map((g) => g.vec).filter(Boolean);
+    if (!vs.length) return null;
+    const m = new Float32Array(vs[0].length);
+    for (const v of vs) for (let i = 0; i < m.length; i++) m[i] += v[i];
+    let n = 0; for (const x of m) n += x * x;
+    n = Math.sqrt(n) || 1;
+    for (let i = 0; i < m.length; i++) m[i] /= n;
+    return m;
+  },
+
+  /** Dévoile la 1ʳᵉ phrase du texte (sauf les mots du titre) ; renvoie le nombre de mots révélés. */
+  revealFirstSentence(silent) {
+    const p = $("#body").querySelector("p");
+    if (!p) return 0;
+    const text = p.textContent;
+    const m = /[.!?](?=\s+[A-ZÀ-ÖØ-Þ«"“])/g;
+    let end = text.length, r;
+    while ((r = m.exec(text))) { if (r.index >= 45) { end = r.index + 1; break; } }
+    let pos = 0, count = 0;
+    for (const node of p.childNodes) {
+      const len = node.textContent.length;
+      if (pos >= end) break;
+      pos += len;
+      if (!node._word) continue;
+      const g = [...this.groups.values()].find((x) => x.tokens.includes(node));
+      if (!g || g.found || g.inTitle) continue;
+      count += this.reveal(g.key, null, !!silent) ? 1 : 0;
+      g.tokens.forEach((el) => el.classList.add("given"));
+    }
+    return count;
   },
 
   giveWord(g, silent) {
