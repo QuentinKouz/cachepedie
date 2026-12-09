@@ -7,7 +7,8 @@ const NEAR_MIN = 0.33;     // similarité minimale pour afficher un mot proche d
 const SHOW_HEAT_MIN = 0.2;  // en dessous, la jauge de chaleur reste vide
 // Points : chaque mot trouvé rapporte 1 ⭐ (2 s'il fait 7 lettres ou plus) ; les aides coûtent des points.
 const COST = { word: 3, desc: 6, image: 10, letter: 15, solution: 20 };
-const FREE_SOLUTION_AFTER = 50; // la solution devient gratuite après ce nombre d'essais
+const FREE_SOLUTION_AFTER = 50;
+const MAX_SENTENCE_WORDS = 12; // mots max dévoilés par la 1re phrase (indice « définition ») // la solution devient gratuite après ce nombre d'essais
 const wordPoints = (w) => (w.length >= 7 ? 2 : 1);
 const STOP = new Set((
   "le la les l un une des de du d et ou à au aux en dans par pour sur avec sans sous " +
@@ -703,6 +704,7 @@ const Game = {
       if (pos >= end) break;
       pos += len;
       if (!node._word) continue;
+      if (count >= MAX_SENTENCE_WORDS) break; // plafond : on ne dévoile que le début de la phrase
       const g = [...this.groups.values()].find((x) => x.tokens.includes(node));
       if (!g || g.found || g.inTitle) continue;
       count += this.reveal(g.key, null, !!silent) ? 1 : 0;
