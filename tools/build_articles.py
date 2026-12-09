@@ -11,9 +11,11 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SRC = ROOT / "tools" / "themes_source.json"
-OUT = ROOT / "data"
-API = "https://fr.wikipedia.org/w/api.php"
+import os
+LANG = os.environ.get("LANG_CODE", "fr")  # fr (défaut) ou en
+SRC = ROOT / "tools" / ("themes_source.json" if LANG == "fr" else f"themes_source_{LANG}.json")
+OUT = ROOT / "data" if LANG == "fr" else ROOT / "data" / LANG
+API = f"https://{LANG}.wikipedia.org/w/api.php"
 UA = "CachepedieBuilder/1.0 (usage personnel)"
 TARGET_WORDS = 380  # longueur visée du texte à deviner
 
@@ -45,7 +47,7 @@ def clean_text(raw):
         m = re.match(r"^(=+)\s*(.*?)\s*=+$", line)
         if m:
             title = m.group(2)
-            if re.search(r"(Notes|Références|Voir aussi|Bibliographie|Liens externes|Annexes)", title, re.I):
+            if re.search(r"(Notes|Références|Voir aussi|Bibliographie|Liens externes|Annexes|References|See also|Further reading|External links|Bibliography|Sources|Footnotes)", title, re.I):
                 break
             if count >= TARGET_WORDS:
                 break

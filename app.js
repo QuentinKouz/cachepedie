@@ -10,11 +10,14 @@ const COST = { word: 3, desc: 6, image: 10, letter: 15, solution: 20 };
 const FREE_SOLUTION_AFTER = 50;
 const MAX_SENTENCE_WORDS = 6;  // mots max dévoilés par la 1re phrase (indice « définition ») // la solution devient gratuite après ce nombre d'essais
 const wordPoints = (w) => (w.length >= 7 ? 2 : 1);
-const STOP = new Set((
-  "le la les l un une des de du d et ou à au aux en dans par pour sur avec sans sous " +
-  "qui que qu quoi dont où ce cet cette ces c se s sa son ses il elle ils elles on " +
-  "ne n pas plus y lui leur leurs eux nous vous je j tu me m te t mais donc car ni " +
-  "comme si entre vers chez lors très aussi ainsi tout tous toute toutes même mêmes autre autres"
+const STOP = new Set((LANG === "en"
+  ? "the a an of in on at to for and or by with from as it its this that these those s t d ll re ve m " +
+    "he she they we you i his her him them our your my me us who whom whose which what where when while " +
+    "than then so but not no nor if into onto over under between about after before also all any each both other another such"
+  : "le la les l un une des de du d et ou à au aux en dans par pour sur avec sans sous " +
+    "qui que qu quoi dont où ce cet cette ces c se s sa son ses il elle ils elles on " +
+    "ne n pas plus y lui leur leurs eux nous vous je j tu me m te t mais donc car ni " +
+    "comme si entre vers chez lors très aussi ainsi tout tous toute toutes même mêmes autre autres"
 ).split(" "));
 
 // ---------------------------------------------------------------- utilitaires
@@ -23,7 +26,12 @@ const fold = (w) => w.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
   .replace(/œ/g, "oe").replace(/æ/g, "ae");
 
 // Nombres écrits en lettres ↔ chiffres (« deux » ↔ « 2 »). « un/une » restent des articles affichés.
-const NUM_WORDS = {
+const NUM_WORDS = LANG === "en" ? {
+  zero: 0, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+  eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19,
+  twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90,
+  hundred: 100, hundreds: 100, thousand: 1000, thousands: 1000, million: 1000000, millions: 1000000, billion: 1000000000, billions: 1000000000,
+} : {
   zero: 0, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, neuf: 9, dix: 10,
   onze: 11, douze: 12, treize: 13, quatorze: 14, quinze: 15, seize: 16, vingt: 20, vingts: 20,
   trente: 30, quarante: 40, cinquante: 50, soixante: 60, cent: 100, cents: 100, mille: 1000,
@@ -60,13 +68,29 @@ function numberKey(word) {
   const rv = romanValue(word);
   if (rv) return "#" + rv;
   const f = fold(word);
-  if (/^\d[\d\s  ]*$/.test(f)) return "#" + f.replace(NUM_SPACE, "").replace(/^0+(?=\d)/, "");
+  if (/^\d[\d\s  ,]*$/.test(f) && !/,$/.test(f)) return "#" + f.replace(NUM_SPACE, "").replace(/,/g, "").replace(/^0+(?=\d)/, "");
   if (f in NUM_WORDS) return "#" + NUM_WORDS[f];
   return null;
 }
 
 /** Clé « famille de mots » : regroupe singulier/pluriel et masculin/féminin courants. */
+const EN_IRREGULAR = { men: "man", women: "woman", children: "child", people: "person", feet: "foot", teeth: "tooth",
+  mice: "mouse", geese: "goose", wolves: "wolf", leaves: "leaf", lives: "life", knives: "knife", halves: "half", thieves: "thief",
+  series: "series", species: "species", news: "news", media: "media" };
+/** Anglais : regroupe singulier/pluriel (cities → city, boxes → box, cats → cat). */
+function familyKeyEn(word) {
+  const nk = numberKey(word);
+  if (nk) return nk;
+  const w = fold(word);
+  if (w in EN_IRREGULAR) return EN_IRREGULAR[w];
+  if (w.length <= 3) return w;
+  if (/[^aeiou]ies$/.test(w)) return w.slice(0, -3) + "y";
+  if (/(ss|sh|ch|x|z)es$/.test(w)) return w.slice(0, -2);
+  if (/s$/.test(w) && !/(ss|us|is)$/.test(w)) return w.slice(0, -1);
+  return w;
+}
 function familyKey(word) {
+  if (LANG === "en") return familyKeyEn(word);
   const nk = numberKey(word);
   if (nk) return nk;
   let w = fold(word);
@@ -87,14 +111,17 @@ function familyKey(word) {
 }
 
 // « 16 500 », « 30 000 » restent un seul nombre (espace, insécable ou fine insécable entre groupes de 3 chiffres)
-const NUM_RE_SRC = String.raw`\d{1,3}(?:[   ]\d{3})+(?!\d)`;
+const NUM_RE_SRC = LANG === "en" ? String.raw`\d{1,3}(?:,\d{3})+(?!\d)` : String.raw`\d{1,3}(?:[   ]\d{3})+(?!\d)`;
 const tokenRe = new RegExp(`${NUM_RE_SRC}|\\p{L}+|\\d+|[^\\p{L}\\d]+`, "gu");
 const guessRe = new RegExp(`${NUM_RE_SRC}|\\p{L}+|\\d+`, "gu");
 const isNum = (t) => /^\d/.test(t);
 const isWord = (t) => /^[\p{L}\d]/u.test(t);
+// données de jeu séparées par langue (les numéros d'articles ne sont pas les mêmes) ; réglages communs à part
+const GLOBAL_KEYS = new Set(["mode", "seenHelp", "name", "duelcfg", "lang"]);
+const skey = (k) => "cpd:" + (LANG === "en" && !GLOBAL_KEYS.has(k) ? "en:" : "") + k;
 const store = {
-  get(k, d) { try { const v = localStorage.getItem("cpd:" + k); return v ? JSON.parse(v) : d; } catch { return d; } },
-  set(k, v) { try { localStorage.setItem("cpd:" + k, JSON.stringify(v)); } catch { /* stockage indisponible */ } },
+  get(k, d) { try { const v = localStorage.getItem(skey(k)); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(skey(k), JSON.stringify(v)); } catch { /* stockage indisponible */ } },
 };
 function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; }
 function toast(msg) {
@@ -138,10 +165,10 @@ const Vec = {
   ready: false, dim: 0, data: null, index: new Map(), folded: new Map(),
   async load() {
     try {
-      const meta = await (await fetch("data/vectors.json")).json();
+      const meta = await (await fetch(DATA + "vectors.json?v=" + DV)).json();
       const [vocabTxt, buf] = await Promise.all([
-        fetch("data/vocab.txt").then((r) => r.text()),
-        fetch("data/vectors.bin").then((r) => r.arrayBuffer()),
+        fetch(DATA + "vocab.txt?v=" + DV).then((r) => r.text()),
+        fetch(DATA + "vectors.bin?v=" + DV).then((r) => r.arrayBuffer()),
       ]);
       this.dim = meta.dim;
       this.data = new Int8Array(buf);
@@ -156,7 +183,7 @@ const Vec = {
       Game.onVectorsReady();
     } catch (e) {
       console.error(e);
-      $("#vec-status").textContent = " · proximité indisponible";
+      $("#vec-status").textContent = _(" · proximité indisponible");
     }
   },
   /** Renvoie un Float32Array normalisé ou null. */
@@ -165,7 +192,7 @@ const Vec = {
     const lw = word.toLowerCase();
     let i = this.index.get(lw);
     if (i === undefined) i = this.folded.get(fold(lw));
-    if (i === undefined && /[sx]$/.test(lw)) i = this.index.get(lw.slice(0, -1)) ?? this.folded.get(fold(lw.slice(0, -1)));
+    if (i === undefined && (LANG === "en" ? /s$/ : /[sx]$/).test(lw)) i = this.index.get(lw.slice(0, -1)) ?? this.folded.get(fold(lw.slice(0, -1)));
     if (i === undefined) return null;
     const v = new Float32Array(this.dim);
     let n = 0;
@@ -185,7 +212,15 @@ const Game = {
   guesses: [], hintsUsed: 0, hintSet: new Set(), done: false, solved: false, sortByHeat: false,
 
   async init() {
-    this.themes = await (await fetch("data/themes.json")).json();
+    translateStatic();
+    $("#btn-lang").textContent = LANG === "en" ? "FR" : "EN";
+    $("#btn-lang").title = LANG === "en" ? "Passer en français" : "Switch to English";
+    $("#btn-lang").addEventListener("click", () => {
+      if (window.Duel?.inRoom() && !confirm(_("Changer de langue te fait quitter la room. Continuer ?"))) return;
+      try { localStorage.setItem("cpd:lang", JSON.stringify(LANG === "en" ? "fr" : "en")); } catch { /* */ }
+      location.href = location.pathname + "?lang=" + (LANG === "en" ? "fr" : "en");
+    });
+    this.themes = await (await fetch(DATA + "themes.json?v=" + DV)).json();
     this.renderChips();
     this.bindUI();
     Vec.load();
@@ -195,7 +230,7 @@ const Game = {
       this.themeKey = store.get("theme", "tout");
       if (!this.isAll() && !this.themes[this.themeKey]) this.themeKey = "tout";
       const saved = store.get("current", null);
-      if (saved && (saved.theme === this.themeKey || this.isAll()) && this.themes[saved.theme]) await this.start(saved);
+      if (saved && this.inSelection(saved.theme) && this.themes[saved.theme]) await this.start(saved);
       else await this.start();
     }
     if (window.Duel?.checkUrl()) return; // lien d'invitation à une room de duel
@@ -204,23 +239,41 @@ const Game = {
 
   renderChips() {
     const total = Object.values(this.themes).reduce((s, t) => s + t.count, 0);
-    const list = [["tout", { label: "Tous les thèmes", emoji: "🎲", count: total }],
-      ["mystere", { label: "Thème mystère", emoji: "🕶️", count: total }], ...Object.entries(this.themes)];
+    const sel = this.customList();
+    const customCount = (sel.length ? sel : Object.keys(this.themes)).reduce((n, k) => n + (this.themes[k]?.count || 0), 0);
+    const list = [["tout", { label: _("Tous les thèmes"), emoji: "🎲", count: total }],
+      ["mystere", { label: _("Thème mystère"), emoji: "🕶️", count: total }],
+      ["custom", { label: _("Ma sélection"), emoji: "🎛️", count: customCount }], ...Object.entries(this.themes)];
     $("#theme-chips").innerHTML = list.map(([k, t]) =>
-      `<button class="chip${k === "mystere" ? " mystery" : ""}" data-theme="${k}" title="${k === "mystere" ? "Article au hasard, thème caché : zéro spoil" : ""}" aria-pressed="false">${t.emoji} ${t.label}<span class="n">${t.count}</span></button>`).join("");
+      `<button class="chip${k === "mystere" ? " mystery" : ""}" data-theme="${k}" title="${k === "mystere" ? _("Article au hasard, thème caché : zéro spoil") : k === "custom" ? _("Choisis plusieurs thèmes à mélanger") : ""}" aria-pressed="false">${t.emoji} ${t.label}<span class="n">${t.count}</span></button>`).join("");
   },
   updateChips() {
     document.querySelectorAll(".chip").forEach((c) => c.setAttribute("aria-pressed", String(c.dataset.theme === this.themeKey)));
   },
 
   async loadTheme(k) {
-    if (!this.cache[k]) this.cache[k] = await (await fetch(`data/articles/${k}.json`)).json();
+    if (!this.cache[k]) this.cache[k] = await (await fetch(`${DATA}articles/${k}.json?v=${DV}`)).json();
     return this.cache[k];
   },
 
   /** « Tous » et « Mystère » piochent dans tous les thèmes ; le mystère cache juste le thème. */
-  isAll(k = this.themeKey) { return k === "tout" || k === "mystere"; },
-  get mystery() { return this.themeKey === "mystere"; },
+  isAll(k = this.themeKey) { return k === "tout" || k === "mystere" || k === "custom"; },
+  get mystery() { return this.themeKey === "mystere" || (this.themeKey === "custom" && !!store.get("customHide", false)); },
+  /** Thèmes cochés dans « Ma sélection » (vide = tous). */
+  customList() { return (store.get("custom", []) || []).filter((k) => this.themes[k]); },
+  /** Un article de ce thème peut-il sortir avec le choix de thème actuel ? */
+  inSelection(theme) {
+    if (this.themeKey === "custom") { const l = this.customList(); return !l.length || l.includes(theme); }
+    return this.isAll() || theme === this.themeKey;
+  },
+  openCustom() {
+    const sel = new Set(this.customList());
+    const box = $("#custom-themes");
+    box.innerHTML = Object.entries(this.themes).map(([k, t]) =>
+      `<button type="button" class="tchip" data-k="${k}" aria-pressed="${sel.has(k)}">${t.emoji} ${escapeHtml(t.label)}</button>`).join("");
+    $("#custom-hide").checked = !!store.get("customHide", false);
+    $("#dlg-custom").showModal();
+  },
   // lien d'un article en mode mystère : le thème n'apparaît pas en clair dans l'URL
   mysteryCode(id) { return "m" + btoa(unescape(encodeURIComponent(id))).replace(/=+$/, "").split("").reverse().join(""); },
   hashFor() { return this.mystery ? this.mysteryCode(this.artId) : this.artId; },
@@ -241,7 +294,8 @@ const Game = {
   },
 
   async pickRandom() {
-    const keys = this.isAll() ? Object.keys(this.themes) : [this.themeKey];
+    const keys = this.themeKey === "custom" && this.customList().length ? this.customList()
+      : this.isAll() ? Object.keys(this.themes) : [this.themeKey];
     const played = new Set(store.get("played", []));
     const pool = [];
     for (const k of keys) for (let i = 0; i < this.themes[k].count; i++) pool.push({ theme: k, idx: i });
@@ -268,7 +322,7 @@ const Game = {
     const hide = this.duel ? !!opts.mystery : this.mystery;
     this.hideTheme = hide;
     const th = `${this.themes[pick.theme].emoji} ${this.themes[pick.theme].label}`;
-    $("#theme-pill").textContent = (this.duel ? "⚔️ " : "") + (hide ? "🕶️ Thème mystère" : th);
+    $("#theme-pill").textContent = (this.duel ? "⚔️ " : "") + (hide ? "🕶️ " + _("Thème mystère") : th);
     this.build();
     // reprise d'une partie en cours
     const saved = this.duel ? null : store.get("game:" + this.artId, null);
@@ -406,10 +460,10 @@ const Game = {
     if (!words.length) return;
     for (const word of words) {
       const lw = word.toLowerCase();
-      if (STOP.has(lw)) { if (!silent) this.feedback(`« ${word} » est déjà affiché partout.`, "bad"); continue; }
+      if (STOP.has(lw)) { if (!silent) this.feedback(_("« {w} » est déjà affiché partout.", { w: word }), "bad"); continue; }
       const key = familyKey(word);
       const dup = this.guesses.find((h) => (h.key ?? familyKey(h.word)) === key);
-      if (dup) { if (!silent) { this.feedback(`Déjà essayé : « ${dup.word} ».`, "bad"); this.highlight(dup); } continue; }
+      if (dup) { if (!silent) { this.feedback(_("Déjà essayé : « {w} ».", { w: dup.word }), "bad"); this.highlight(dup); } continue; }
       const g = this.groups.get(key);
       const entry = { word: lw, key, isNum: key[0] === "#", hits: 0, heat: null, n: this.guesses.length + 1 };
       if (g && !g.found) entry.hits = this.reveal(key, lw, silent);
@@ -424,13 +478,13 @@ const Game = {
       }
       const known = this.applyNear(entry.isNum ? word : lw, entry, key);
       if (!entry.hits && !known && Vec.ready && !numberKey(word)) {
-        if (!silent) this.feedback(`« ${word} » : mot inconnu.`, "bad");
+        if (!silent) this.feedback(_("« {w} » : mot inconnu.", { w: word }), "bad");
         continue;
       }
       this.guesses.push(entry);
       if (!silent) {
-        if (entry.hits) this.feedback(`« ${word} » : ${entry.hits} occurrence${entry.hits > 1 ? "s" : ""} trouvée${entry.hits > 1 ? "s" : ""} !`, "good");
-        else this.feedback(`« ${word} » n'est pas dans le texte${entry.heat >= 0.45 ? ", mais tu chauffes 🔥" : ""}.`);
+        if (entry.hits) this.feedback(_(entry.hits > 1 ? "« {w} » : {n} occurrences trouvées !" : "« {w} » : {n} occurrence trouvée !", { w: word, n: entry.hits }), "good");
+        else this.feedback(_(entry.heat >= 0.45 ? "« {w} » n'est pas dans le texte, mais tu chauffes 🔥." : "« {w} » n'est pas dans le texte.", { w: word }));
         const first = document.querySelector(".w.flash");
         if (entry.hits && first) this.scrollTo(first);
       }
@@ -442,6 +496,7 @@ const Game = {
   /** Formes conjuguées si `word` est un verbe à l'infinitif connu, sinon null.
       Garde-fou : au moins 4 formes générées doivent exister dans le vocabulaire (évite rocher → roche). */
   conjugatedForms(word) {
+    if (LANG === "en") return window.CONJ_EN ? CONJ_EN.forms(word) : null;
     const forms = CONJ.forms(word, fold);
     if (!forms) return null;
     if (["être", "avoir", "aller", "faire", "dire", "voir"].includes(word)) return forms;
@@ -470,7 +525,7 @@ const Game = {
     if (!els.length || !this.groups.get(key).found) {
       els = [...this.groups.values()].filter((g) => !g.found && g.best?.word === entry.word).flatMap((g) => g.tokens);
     }
-    if (!els.length) { toast("Aucune case ne l'affiche en ce moment"); return; }
+    if (!els.length) { toast(_("Aucune case ne l'affiche en ce moment")); return; }
     entry.cursor = ((entry.cursor ?? -1) + 1) % els.length;
     const el = els[entry.cursor];
     document.querySelectorAll(".w.focus").forEach((e) => e.classList.remove("focus"));
@@ -482,19 +537,19 @@ const Game = {
   renderHistory() {
     const ol = $("#history");
     $("#guess-count").textContent = this.guesses.length;
-    if (!this.guesses.length) { ol.innerHTML = `<li class="empty">Tape un mot pour commencer.</li>`; return; }
+    if (!this.guesses.length) { ol.innerHTML = `<li class="empty">${_("Tape un mot pour commencer.")}</li>`; return; }
     const list = [...this.guesses];
     if (this.sortByHeat) list.sort((a, b) => (b.hits ? 2 : b.heat ?? -1) - (a.hits ? 2 : a.heat ?? -1));
     else list.reverse();
     ol.innerHTML = list.map((h) => {
       let res;
       if (h.hits) res = `<span class="hits">× ${h.hits}</span>`;
-      else if (h.heat == null) res = (h.isNum ?? !!numberKey(h.word)) ? `<span class="muted">absent</span>` : `<span class="muted">…</span>`;
+      else if (h.heat == null) res = (h.isNum ?? !!numberKey(h.word)) ? `<span class="muted">${_("absent")}</span>` : `<span class="muted">…</span>`;
       else {
         const w = Math.max(0.04, Math.min(1, (h.heat - SHOW_HEAT_MIN) / (0.8 - SHOW_HEAT_MIN)));
         const col = heatColor(h.heat);
         res = `<span class="emo" aria-hidden="true">${heatEmoji(h.heat)}</span>`
-          + `<span class="heat" title="Proximité avec le mot le plus proche du texte"><i style="width:${(w * 100).toFixed(0)}%;background:${col}"></i></span>`
+          + `<span class="heat" title="${_("Proximité avec le mot le plus proche du texte")}"><i style="width:${(w * 100).toFixed(0)}%;background:${col}"></i></span>`
           + `<span class="pct">${heatPct(h.heat)} %</span>`;
       }
       return `<li data-n="${h.n}"><span class="num">${h.n}</span><span class="word">${h.word}</span><span class="res">${res}</span></li>`;
@@ -507,8 +562,8 @@ const Game = {
     const found = all.filter((g) => g.found).reduce((s, g) => s + g.count, 0);
     const pct = total ? Math.round((found / total) * 100) : 0;
     $("#progress-bar").style.width = (this.done ? 100 : pct) + "%";
-    $("#progress").textContent = this.done ? (this.solved ? "Trouvé !" : "Solution affichée")
-      : `${pct} % du texte dévoilé`;
+    $("#progress").textContent = this.done ? (this.solved ? _("Trouvé !") : _("Solution affichée"))
+      : _("{pct} % du texte dévoilé", { pct });
     this.pct = pct;
     if (this.duel && !this.restoring) window.Duel?.onProgress(pct, this.guesses.length);
     this.updateHints();
@@ -526,7 +581,7 @@ const Game = {
     const pts = this.points;
     const gained = this._lastPts !== undefined && pts > this._lastPts;
     this._lastPts = pts;
-    $("#hint-count").innerHTML = `<span class="points${gained ? " bump" : ""}" title="1 ⭐ par mot trouvé, 2 ⭐ pour un mot de 7 lettres ou plus">⭐ ${pts} point${pts > 1 ? "s" : ""}</span>`;
+    $("#hint-count").innerHTML = `<span class="points${gained ? " bump" : ""}" title="${_("1 ⭐ par mot trouvé, 2 ⭐ pour un mot de 7 lettres ou plus")}">⭐ ${_(pts > 1 ? "{n} points" : "{n} point", { n: pts })}</span>`;
     document.querySelectorAll(".hint").forEach((b) => {
       const kind = b.dataset.hint;
       const desc = b.querySelector("span");
@@ -539,7 +594,7 @@ const Game = {
       b.classList.toggle("locked", locked);
       b.disabled = this.done || used || locked || none;
       desc.className = locked ? "lock" : "";
-      desc.textContent = off ? "désactivé dans cette room" : none ? "pas d'image pour cet article" : used ? "utilisé" : locked ? `${cost} ⭐ · il t'en manque ${cost - pts}` : `${b.dataset.desc} · ${cost} ⭐`;
+      desc.textContent = off ? _("désactivé dans cette room") : none ? _("pas d'image pour cet article") : used ? _("utilisé") : locked ? _("{cost} ⭐ · il t'en manque {n}", { cost, n: cost - pts }) : `${b.dataset.desc} · ${cost} ⭐`;
     });
     const sol = $("#btn-solution");
     const cost = this.costOf("solution");
@@ -547,9 +602,9 @@ const Game = {
     const free = FREE_SOLUTION_AFTER - this.guesses.length;
     sol.classList.toggle("locked", locked);
     sol.disabled = this.done || locked;
-    sol.textContent = this.duel ? "🏳️ Abandonner la manche (0 point)" : !locked
-      ? `Voir la solution${cost ? ` · ${cost} ⭐` : ""}`
-      : `🔒 Solution : ${cost} ⭐ (ou gratuite dans ${free} essai${free > 1 ? "s" : ""})`;
+    sol.textContent = this.duel ? _("🏳️ Abandonner la manche (0 point)") : !locked
+      ? _("Voir la solution") + (cost ? ` · ${cost} ⭐` : "")
+      : _(free > 1 ? "🔒 Solution : {cost} ⭐ (ou gratuite dans {n} essais)" : "🔒 Solution : {cost} ⭐ (ou gratuite dans {n} essai)", { cost, n: free });
   },
 
   checkWin(silent) {
@@ -587,15 +642,16 @@ const Game = {
 
   showEnd() {
     const a = this.art;
-    $("#win-eyebrow").textContent = this.solved ? "Trouvé !" : "La réponse était";
+    $("#win-eyebrow").textContent = this.solved ? _("Trouvé !") : _("La réponse était");
     $("#win-title").textContent = a.title;
     $("#win-desc").textContent = a.desc || "";
     $("#win-img").innerHTML = a.image ? `<img src="${a.image}" alt="">` : "";
     const n = this.guesses.length;
+    const h = this.hintsUsed;
     $("#win-stats").textContent = this.solved
-      ? `En ${n} essai${n > 1 ? "s" : ""}${this.hintsUsed ? ` et ${this.hintsUsed} coup${this.hintsUsed > 1 ? "s" : ""} de pouce` : ", sans aide"}.`
-      : `Après ${n} essai${n > 1 ? "s" : ""}. La prochaine sera la bonne !`;
-    $("#win-link").href = "https://fr.wikipedia.org/wiki/" + encodeURIComponent((a.wiki || a.title).replace(/ /g, "_"));
+      ? _(n > 1 ? "En {n} essais" : "En {n} essai", { n }) + (h ? _(h > 1 ? " et {h} coups de pouce." : " et {h} coup de pouce.", { h }) : _(", sans aide."))
+      : _(n > 1 ? "Après {n} essais. La prochaine sera la bonne !" : "Après {n} essai. La prochaine sera la bonne !", { n });
+    $("#win-link").href = WIKI + encodeURIComponent((a.wiki || a.title).replace(/ /g, "_"));
     $("#dlg-win").showModal();
     if (this.solved) confetti();
   },
@@ -611,9 +667,9 @@ const Game = {
 
   useHint(kind, silent) {
     if (this.done && !silent) return;
-    if (!silent && this.noHints) { toast("Les coups de pouce sont désactivés dans cette room"); return; }
+    if (!silent && this.noHints) { toast(_("Les coups de pouce sont désactivés dans cette room")); return; }
     if (!silent && !this.canAfford(kind)) return; // pas assez de points
-    if (kind === "image" && !this.art.image) { toast("Pas d'image pour cet article : rien n'est dépensé"); return; }
+    if (kind === "image" && !this.art.image) { toast(_("Pas d'image pour cet article : rien n'est dépensé")); return; }
     const out = $("#hint-out");
     const add = (html) => { const p = document.createElement("p"); p.innerHTML = html; out.append(p); };
     const a = this.art;
@@ -622,7 +678,7 @@ const Game = {
       const open = [...this.groups.values()].filter((g) => !g.found && !g.inTitle && g.count > 0 && g.key[0] !== "#");
       let cands = open.filter((g) => g.sample.length >= 6);
       if (!cands.length) cands = open.filter((g) => g.sample.length > 3);
-      if (!cands.length) { toast("Plus aucun mot à dévoiler hors titre"); return; }
+      if (!cands.length) { toast(_("Plus aucun mot à dévoiler hors titre")); return; }
       // le mot le plus proche du sujet (vecteur moyen du titre) est le plus parlant ; sinon, fréquent et long
       let g;
       const tv = this.titleVector();
@@ -636,7 +692,7 @@ const Game = {
       }
       this.giveWord(g, false);
       this.scrollTo(g.tokens[0]);
-      this.feedback(`Coup de pouce : « ${g.sample.toLowerCase()} » dévoilé.`, "good");
+      this.feedback(_("Coup de pouce : « {w} » dévoilé.", { w: g.sample.toLowerCase() }), "good");
       this.updateProgress(); this.save();
       return;
     } else {
@@ -647,24 +703,24 @@ const Game = {
       if (kind === "desc") {
         // la définition reste telle quelle ; si elle n'apprend presque rien (générique ou déjà dans le texte), on la complète
         const weak = this.descIsWeak();
-        add(a.desc ? `<b>Définition :</b> ${escapeHtml(a.desc)}` : "<b>Définition :</b> <i>aucune description disponible</i>");
+        add(`<b>${_("Définition :")}</b> ` + (a.desc ? escapeHtml(a.desc) : `<i>${_("aucune description disponible")}</i>`));
         if (weak) {
           // description fabriquée à partir de la 1ʳᵉ phrase du texte (titre masqué), sans rien dévoiler dans la grille
           const auto = this.autoDefinition();
-          if (auto) add(`<b>En clair :</b> ${escapeHtml(auto)}`);
+          if (auto) add(`<b>${_("En clair :")}</b> ${escapeHtml(auto)}`);
           else {
             const n = this.revealFirstSentence(silent);
-            add(`<i class="muted">Définition peu parlante : le début du texte est dévoilé${n ? ` (${n} mot${n > 1 ? "s" : ""})` : ""}.</i>`);
+            add(`<i class="muted">${_("Définition peu parlante : le début du texte est dévoilé")}${n ? ` (${_(n > 1 ? "{n} mots" : "{n} mot", { n })})` : ""}.</i>`);
           }
         }
       }
       if (kind === "letter") {
         const initials = this.titleGroups.map((g) => `<b>${escapeHtml(g.sample[0].toUpperCase())}</b>… (${g.sample.length})`).join(" · ");
-        add(`<b>Titre :</b> ${initials}`);
+        add(`<b>${_("Titre :")}</b> ${initials}`);
       }
       if (kind === "image") {
-        if (a.image) add(`<img class="blurred" src="${a.image}" alt="Image de l'article" title="Clique pour déflouter">`);
-        else add("<i>Pas d'image pour cet article.</i>");
+        if (a.image) add(`<img class="blurred" src="${a.image}" alt="${_("Image de l'article")}" title="${_("Clique pour déflouter")}">`);
+        else add(`<i>${_("Pas d'image pour cet article.")}</i>`);
       }
     }
     this.hintsUsed++;
@@ -694,10 +750,12 @@ const Game = {
     };
     // 1) le cœur de la 1ʳᵉ phrase : ce qui suit « est / désigne / fut… »
     let t = sentences[0].trim();
-    const d = t.match(/\b(?:est|était|sont|étaient|fut|désigne|désignent|désignait|se définit comme|constitue)\s+(.+)$/i);
+    const d = t.match(LANG === "en"
+      ? /\b(?:is|was|are|were|refers to|denotes|stands for|can refer to)\s+(.+)$/i
+      : /\b(?:est|était|sont|étaient|fut|désigne|désignent|désignait|se définit comme|constitue)\s+(.+)$/i);
     if (d) t = d[1];
     let words = t.split(" ");
-    const cut = words.findIndex((w, i) => i >= 4 && (/[,;:]$/.test(w) || /^(qui|que|dont|où|laquelle|lequel)$/i.test(w)));
+    const cut = words.findIndex((w, i) => i >= 4 && (/[,;:]$/.test(w) || (LANG === "en" ? /^(who|which|that|whose|where|when)$/i : /^(qui|que|dont|où|laquelle|lequel)$/i).test(w)));
     if (cut > 0) words = words.slice(0, cut + (/[,;:]$/.test(words[cut]) ? 1 : 0));
     words = words.slice(0, 14);
     if (words.length >= 3 && novelty(words) >= 0.5) return finish(mask(words));
@@ -805,11 +863,28 @@ const Game = {
     });
     $("#theme-chips").addEventListener("click", (e) => {
       const c = e.target.closest(".chip"); if (!c) return;
-      if (window.Duel?.inRoom()) { toast("En duel, les thèmes se choisissent dans le panneau de la room"); return; }
+      if (window.Duel?.inRoom()) { toast(_("En duel, les thèmes se choisissent dans le panneau de la room")); return; }
+      if (c.dataset.theme === "custom") { this.openCustom(); return; }
       this.themeKey = c.dataset.theme; store.set("theme", this.themeKey);
       this.updateChips();
       window.Duel?.onThemeChange();
       if (!window.Duel?.inRoom()) this.start();
+    });
+    // « Ma sélection » : plusieurs thèmes mélangés
+    $("#custom-themes").addEventListener("click", (e) => {
+      const b = e.target.closest(".tchip"); if (b) b.setAttribute("aria-pressed", String(b.getAttribute("aria-pressed") !== "true"));
+    });
+    const setAll = (v) => document.querySelectorAll("#custom-themes .tchip").forEach((b) => b.setAttribute("aria-pressed", String(v)));
+    $("#custom-all").addEventListener("click", () => setAll(true));
+    $("#custom-none").addEventListener("click", () => setAll(false));
+    $("#custom-go").addEventListener("click", () => {
+      const keys = [...document.querySelectorAll("#custom-themes .tchip[aria-pressed='true']")].map((b) => b.dataset.k);
+      store.set("custom", keys.length === Object.keys(this.themes).length ? [] : keys);
+      store.set("customHide", $("#custom-hide").checked);
+      this.themeKey = "custom"; store.set("theme", "custom");
+      $("#dlg-custom").close();
+      this.renderChips(); this.updateChips();
+      this.start();
     });
     $("#history").addEventListener("click", (e) => {
       const li = e.target.closest("li[data-n]"); if (!li) return;
@@ -818,28 +893,28 @@ const Game = {
     });
     $("#btn-sort").addEventListener("click", () => {
       this.sortByHeat = !this.sortByHeat;
-      $("#btn-sort").textContent = "Trier : " + (this.sortByHeat ? "proximité" : "récents");
+      $("#btn-sort").textContent = _("Trier :") + " " + (this.sortByHeat ? _("proximité") : _("récents"));
       this.renderHistory();
     });
     document.querySelectorAll(".hint").forEach((b) => b.addEventListener("click", () => this.useHint(b.dataset.hint)));
     $("#hint-out").addEventListener("click", (e) => { if (e.target.matches("img.blurred")) e.target.classList.remove("blurred"); });
     $("#btn-solution").addEventListener("click", () => {
       if (!this.canAfford("solution")) return;
-      const msg = this.duel ? "Abandonner la manche ? Tu verras la solution et tu marqueras 0 point." : "Afficher la solution ? La partie sera terminée.";
+      const msg = this.duel ? _("Abandonner la manche ? Tu verras la solution et tu marqueras 0 point.") : _("Afficher la solution ? La partie sera terminée.");
       if (confirm(msg)) { this.spent += this.costOf("solution"); this.giveUp(); }
     });
     $("#btn-new").addEventListener("click", () => {
-      if (window.Duel?.inRoom()) { toast("En duel, c'est l'hôte qui lance les manches"); return; }
+      if (window.Duel?.inRoom()) { toast(_("En duel, c'est l'hôte qui lance les manches")); return; }
       this.start();
     });
     $("#win-next").addEventListener("click", () => { $("#dlg-win").close(); this.start(); });
     $("#btn-share").addEventListener("click", async () => {
-      const url = location.href.split("#")[0] + "#" + this.hashFor();
-      const text = `Trouve cet article caché sur Cachépédie (${this.mystery ? "thème mystère" : this.themes[this.artTheme].label}) : ${url}`;
+      const url = location.origin + location.pathname + "?lang=" + LANG + "#" + this.hashFor();
+      const text = _("Trouve cet article caché sur Cachépédie ({t}) : {u}", { t: this.mystery ? _("thème mystère") : this.themes[this.artTheme].label, u: url });
       try {
         if (navigator.share && matchMedia("(pointer: coarse)").matches) await navigator.share({ text, url });
-        else { await navigator.clipboard.writeText(url); toast("Lien copié, envoie-le à tes potes !"); }
-      } catch { prompt("Copie ce lien :", url); }
+        else { await navigator.clipboard.writeText(url); toast(_("Lien copié, envoie-le à tes potes !")); }
+      } catch { prompt(_("Copie ce lien :"), url); }
     });
     $("#btn-help").addEventListener("click", () => $("#dlg-help").showModal());
     $("#btn-theme").addEventListener("click", () => {

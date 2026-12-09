@@ -103,5 +103,55 @@
   "label": "Fêtes & traditions",
   "emoji": "🎉",
   "count": 78
+ },
+ "series": {
+  "label": "Séries TV",
+  "emoji": "🍿",
+  "count": 93
+ },
+ "television": {
+  "label": "Télévision & radio",
+  "emoji": "📡",
+  "count": 97
+ },
+ "aviation": {
+  "label": "Aviation",
+  "emoji": "✈️",
+  "count": 99
+ },
+ "transports": {
+  "label": "Transports",
+  "emoji": "🚆",
+  "count": 95
+ },
+ "art": {
+  "label": "Art & peinture",
+  "emoji": "🎨",
+  "count": 108
+ },
+ "informatique": {
+  "label": "Informatique & internet",
+  "emoji": "💻",
+  "count": 112
+ },
+ "nature": {
+  "label": "Nature & paysages",
+  "emoji": "🌿",
+  "count": 126
+ },
+ "guerres": {
+  "label": "Guerres & batailles",
+  "emoji": "⚔️",
+  "count": 115
+ },
+ "religions": {
+  "label": "Religions & croyances",
+  "emoji": "🕊️",
+  "count": 113
+ },
+ "mode": {
+  "label": "Mode & beauté",
+  "emoji": "👗",
+  "count": 122
  }
 }

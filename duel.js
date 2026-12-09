@@ -32,18 +32,18 @@ const Duel = (() => {
     if (window.mqtt) return Promise.resolve();
     return new Promise((ok, ko) => {
       const s = document.createElement("script");
-      s.src = MQTT_SRC; s.onload = ok; s.onerror = () => ko(new Error("Impossible de charger le module réseau"));
+      s.src = MQTT_SRC; s.onload = ok; s.onerror = () => ko(new Error(_("Impossible de charger le module réseau")));
       document.head.append(s);
     });
   }
   const rid = () => Math.random().toString(36).slice(2, 10);
   const newCode = () => Array.from({ length: 4 }, () => "ABCDEFGHJKLMNPQRSTUVWXYZ"[(Math.random() * 24) | 0]).join("");
   const fmt = (ms) => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
-  const inviteUrl = () => `${location.origin}${location.pathname}?duel=${code}`;
+  const inviteUrl = () => `${location.origin}${location.pathname}?lang=${LANG}&duel=${code}`;
   function setError(msg) { const e = $("#duel-error"); e.textContent = msg || ""; }
   function getName() {
     const n = ($("#duel-name").value || "").trim().slice(0, 16);
-    if (!n) { setError("Choisis un pseudo."); return null; }
+    if (!n) { setError(_("Choisis un pseudo.")); return null; }
     try { localStorage.setItem("cpd:name", JSON.stringify(n)); } catch { /* */ }
     return n;
   }
@@ -81,7 +81,7 @@ const Duel = (() => {
 
   async function create() {
     const name = getName(); if (!name) return;
-    setError("Création de la room…");
+    setError(_("Création de la room…"));
     try { await loadMqtt(); } catch (e) { setError(e.message); return; }
     myId = rid(); myName = name;
     const c0 = newCode(), b = ROOT + c0 + "/";
@@ -92,7 +92,7 @@ const Duel = (() => {
       // si l'hôte disparaît sans prévenir, le broker efface la fiche de la room
       const l = await connect(i, { topic: b + "meta", payload: "", retain: true, qos: 1 });
       pending--;
-      if (!l) { if (!pending && !entered) setError("Impossible de joindre le serveur de duel. Réessaie dans un instant."); return; }
+      if (!l) { if (!pending && !entered) setError(_("Impossible de joindre le serveur de duel. Réessaie dans un instant.")); return; }
       if (entered && !code) { l.end(true); return; } // room quittée entre-temps
       links.push(l);
       l.on("connect", () => { if (code) { announce(l); broadcastState(); } }); // reconnexion
@@ -116,32 +116,32 @@ const Duel = (() => {
   async function join(c) {
     const name = getName(); if (!name) return;
     c = (c || $("#duel-code").value || "").trim().toUpperCase();
-    if (!/^[A-Z]{4}$/.test(c)) { setError("Le code fait 4 lettres."); return; }
+    if (!/^[A-Z]{4}$/.test(c)) { setError(_("Le code fait 4 lettres.")); return; }
     for (const l of links) try { l.end(true); } catch { /* */ }
     links = []; clearTimeout(joinTimer);
-    setError("Chargement…");
+    setError(_("Chargement…"));
     try { await loadMqtt(); } catch (e) { setError(e.message); return; }
     myId = rid(); myName = name;
     const b = ROOT + c + "/";
-    setError("Recherche de la room…");
+    setError(_("Recherche de la room…"));
     let chosen = null, sawMeta = false, failed = 0;
     const tries = [];
     const give = (msg) => { clearTimeout(joinTimer); for (const l of tries) try { l.end(true); } catch { /* */ } tries.length = 0; setError(msg); };
     joinTimer = setTimeout(() => {
       if (chosen) return;
-      give(sawMeta ? "La room existe mais l'hôte ne répond pas (page fermée ou téléphone en veille ?)."
-        : "Room introuvable : vérifie le code. Si l'hôte vient de créer la room, recharge la page des deux côtés et réessaie.");
+      give(sawMeta ? _("La room existe mais l'hôte ne répond pas (page fermée ou téléphone en veille ?).")
+        : _("Room introuvable : vérifie le code. Si l'hôte vient de créer la room, recharge la page des deux côtés et réessaie."));
     }, 12000);
     BROKERS.forEach(async (_, i) => {
       const l = await connect(i, { topic: b + "host", payload: JSON.stringify({ t: "bye", from: myId }), qos: 1 });
-      if (!l) { if (++failed === BROKERS.length) give("Impossible de joindre le serveur de duel (réseau ?)."); return; }
+      if (!l) { if (++failed === BROKERS.length) give(_("Impossible de joindre le serveur de duel (réseau ?).")); return; }
       if (chosen) { l.end(); return; }
       tries.push(l);
       l.on("message", (tp, buf) => {
         let m = null; try { m = buf.length ? JSON.parse(buf.toString()) : null; } catch { return; }
         if (chosen && chosen !== l) return;
         if (tp === b + "meta") {
-          if (!chosen) { if (m) { sawMeta = true; setError("Connexion à l'hôte…"); } return; }
+          if (!chosen) { if (m) { sawMeta = true; setError(_("Connexion à l'hôte…")); } return; }
           return onMeta(m);
         }
         if (tp !== b + "all" || !m) return;
@@ -166,10 +166,10 @@ const Duel = (() => {
 
   /** Invité : la fiche de la room a disparu → l'hôte est parti (ou en veille). On lui laisse 30 s. */
   function onMeta(m) {
-    if (m) { if (hostLostTimer) { clearTimeout(hostLostTimer); hostLostTimer = null; window.toast?.("L'hôte est de retour"); } return; }
+    if (m) { if (hostLostTimer) { clearTimeout(hostLostTimer); hostLostTimer = null; window.toast?.(_("L'hôte est de retour")); } return; }
     if (hostLostTimer || !code) return;
-    window.toast?.("L'hôte s'est déconnecté… on l'attend 30 s");
-    hostLostTimer = setTimeout(() => { hostLostTimer = null; window.toast?.("L'hôte a quitté la room"); leave(true); }, 30000);
+    window.toast?.(_("L'hôte s'est déconnecté… on l'attend 30 s"));
+    hostLostTimer = setTimeout(() => { hostLostTimer = null; window.toast?.(_("L'hôte a quitté la room")); leave(true); }, 30000);
   }
 
   function leave(silent) {
@@ -184,7 +184,7 @@ const Duel = (() => {
     $("#duel-panel").hidden = true;
     document.body.classList.remove("in-duel");
     history.replaceState(null, "", location.pathname + location.hash);
-    if (!silent) window.toast?.("Tu as quitté la room");
+    if (!silent) window.toast?.(_("Tu as quitté la room"));
     if (Game.duel) Game.start();
   }
 
@@ -273,7 +273,7 @@ const Duel = (() => {
     if (m.t === "state") { players = m.players; round = m.round; if (m.cfg) cfg = m.cfg; render(); }
     if (m.t === "start") onStart(m.round);
     if (m.t === "grace") onGrace(m.seconds);
-    if (m.t === "closed") { window.toast?.("L'hôte a fermé la room"); leave(true); return; }
+    if (m.t === "closed") { window.toast?.(_("L'hôte a fermé la room")); leave(true); return; }
     if (m.t === "end") { players = m.players; round = m.round; onEnd(m.players, m.round); }
   }
 
@@ -283,13 +283,13 @@ const Duel = (() => {
     $("#dlg-duel-end").open && $("#dlg-duel-end").close();
     await Game.start({ theme: r.theme, idx: r.idx }, { duel: true, mystery: !!r.mystery, noHints: !!r.noHints });
     localStart = performance.now();
-    window.toast?.(`Manche ${r.no} : c'est parti !`);
+    window.toast?.(_("Manche {no} : c'est parti !", { no: r.no }));
     clearInterval(tick); tick = setInterval(renderStatus, 500);
     render();
   }
   function onGrace(seconds) {
     if (round) { round.state = "grace"; round.graceEnds = Date.now() + seconds * 1000; }
-    if (!Game.solved) window.toast?.(`Quelqu'un a trouvé ! Plus que ${seconds} s`);
+    if (!Game.solved) window.toast?.(_("Quelqu'un a trouvé ! Plus que {s} s", { s: seconds }));
     renderStatus();
   }
   function onEnd(ps, r) {
@@ -304,7 +304,7 @@ const Duel = (() => {
   function onGaveUp() { toHost({ t: "gaveup" }); }
   function onSolved() {
     const ms = Math.round(performance.now() - localStart);
-    window.toast?.(`Trouvé en ${fmt(ms)} !`);
+    window.toast?.(_("Trouvé en {t} !", { t: fmt(ms) }));
     toHost({ t: "solved", ms });
   }
   function onProgress(pct, n) {
@@ -321,9 +321,9 @@ const Duel = (() => {
     setError("");
     $("#duel-panel").hidden = false;
     document.body.classList.add("in-duel");
-    history.replaceState(null, "", `${location.pathname}?duel=${code}`);
+    history.replaceState(null, "", `${location.pathname}?lang=${LANG}&duel=${code}`);
     render();
-    if (isHost) window.toast?.("Room créée : envoie le lien à tes potes !");
+    if (isHost) window.toast?.(_("Room créée : envoie le lien à tes potes !"));
   }
 
   function render() {
@@ -334,14 +334,14 @@ const Duel = (() => {
     renderThemes();
     const busy = round && round.state !== "over";
     $("#duel-start").disabled = busy;
-    $("#duel-start").textContent = round ? "Manche suivante" : "Lancer la manche";
+    $("#duel-start").textContent = round ? _("Manche suivante") : _("Lancer la manche");
     const list = Object.entries(players).sort((a, b) => b[1].score - a[1].score);
     $("#duel-players").innerHTML = list.map(([id, p]) => `
       <li class="${id === myId ? "me" : ""}">
-        <span class="pname">${p.solved ? "✅" : p.gaveUp ? "🏳️" : busy ? "⏳" : "👤"} ${esc(p.name)}${id === myId ? " <i>(toi)</i>" : ""}</span>
+        <span class="pname">${p.solved ? "✅" : p.gaveUp ? "🏳️" : busy ? "⏳" : "👤"} ${esc(p.name)}${id === myId ? ` <i>(${_("toi")})</i>` : ""}</span>
         <span class="pscore">${p.score} pts</span>
         <span class="pbar"><i style="width:${p.pct || 0}%"></i></span>
-        <span class="pmeta">${busy || round ? `${p.pct || 0} % · ${p.n || 0} essai${p.n > 1 ? "s" : ""}${p.solved && p.ms != null ? ` · ${fmt(p.ms)}` : ""}` : "prêt"}</span>
+        <span class="pmeta">${busy || round ? `${p.pct || 0} % · ${_(p.n > 1 ? "{n} essais" : "{n} essai", { n: p.n || 0 })}${p.solved && p.ms != null ? ` · ${fmt(p.ms)}` : ""}` : _("prêt")}</span>
       </li>`).join("");
     renderStatus();
   }
@@ -356,8 +356,8 @@ const Duel = (() => {
     $("#duel-nohints").checked = !!cfg.noHints;
     $("#duel-nohints").disabled = !isHost;
     const n = sel.size;
-    $("#duel-themes-sum").textContent = (n === 0 ? "Tous les thèmes" : n === 1 ? `${th[[...sel][0]].emoji} ${th[[...sel][0]].label}` : `${n} thèmes`)
-      + (cfg.mystery ? " · 🕶️ caché" : "") + (cfg.noHints ? " · 🚫 sans indices" : "");
+    $("#duel-themes-sum").textContent = (n === 0 ? _("Tous les thèmes") : n === 1 ? `${th[[...sel][0]].emoji} ${th[[...sel][0]].label}` : _("{n} thèmes", { n }))
+      + (cfg.mystery ? " · " + _("🕶️ caché") : "") + (cfg.noHints ? " · " + _("🚫 sans indices") : "");
     box.hidden = !isHost && n === 0;
   }
   function setCfg(patch) {
@@ -368,13 +368,13 @@ const Duel = (() => {
 
   function renderStatus() {
     const el = $("#duel-status");
-    if (!round) { el.textContent = isHost ? "Choisis un thème et un mode, puis lance la manche." : "En attente de l'hôte…"; el.className = "duel-status"; return; }
-    if (round.state === "over") { el.textContent = `Manche ${round.no} terminée.`; el.className = "duel-status"; return; }
+    if (!round) { el.textContent = isHost ? _("Choisis un thème et un mode, puis lance la manche.") : _("En attente de l'hôte…"); el.className = "duel-status"; return; }
+    if (round.state === "over") { el.textContent = _("Manche {no} terminée.", { no: round.no }); el.className = "duel-status"; return; }
     if (round.state === "grace") {
       const left = Math.max(0, Math.ceil((round.graceEnds - Date.now()) / 1000));
-      el.textContent = `⏱️ Plus que ${left} s pour trouver !`; el.className = "duel-status hot"; return;
+      el.textContent = _("⏱️ Plus que {s} s pour trouver !", { s: left }); el.className = "duel-status hot"; return;
     }
-    el.textContent = `Manche ${round.no} · ${MODES[round.mode].label} · ${fmt(performance.now() - localStart)}`;
+    el.textContent = `${_("Manche {no}", { no: round.no })} · ${_(MODES[round.mode].label)} · ${fmt(performance.now() - localStart)}`;
     el.className = "duel-status";
   }
 
@@ -383,12 +383,12 @@ const Duel = (() => {
     const total = Object.entries(ps).sort((a, b) => b[1].score - a[1].score);
     const a = Game.art;
     $("#duel-end-title").textContent = a.title;
-    $("#duel-end-link").href = "https://fr.wikipedia.org/wiki/" + encodeURIComponent((a.wiki || a.title).replace(/ /g, "_"));
+    $("#duel-end-link").href = WIKI + encodeURIComponent((a.wiki || a.title).replace(/ /g, "_"));
     $("#duel-end-round").innerHTML = list.map(([id, p], i) => `
       <tr class="${id === myId ? "me" : ""}"><td>${["🥇", "🥈", "🥉"][i] || i + 1}</td><td>${esc(p.name)}</td>
-      <td>${p.solved ? fmt(p.ms) : p.gaveUp ? "abandon" : `${p.pct || 0} %`}</td><td class="num">+${p.gained}</td></tr>`).join("");
+      <td>${p.solved ? fmt(p.ms) : p.gaveUp ? _("abandon") : `${p.pct || 0} %`}</td><td class="num">+${p.gained}</td></tr>`).join("");
     $("#duel-end-total").innerHTML = total.map(([id, p], i) => `
-      <tr class="${id === myId ? "me" : ""}"><td>${i + 1}</td><td>${esc(p.name)}</td><td class="num">${p.score} pts</td></tr>`).join("");
+      <tr class="${id === myId ? "me" : ""}"><td>${i + 1}</td><td>${esc(p.name)}</td><td class="num">${p.score} ${_("pts")}</td></tr>`).join("");
     $("#duel-end-next").hidden = !isHost;
     $("#duel-end-wait").hidden = isHost;
     $("#dlg-duel-end").showModal();
@@ -410,21 +410,21 @@ const Duel = (() => {
     $("#duel-code").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); join(); } });
     $("#duel-start").addEventListener("click", startRound);
     $("#duel-end-next").addEventListener("click", () => { $("#dlg-duel-end").close(); startRound(); });
-    $("#duel-leave").addEventListener("click", () => { if (confirm("Quitter la room ?")) leave(); });
+    $("#duel-leave").addEventListener("click", () => { if (confirm(_("Quitter la room ?"))) leave(); });
     $("#duel-copy").addEventListener("click", async () => {
-      try { await navigator.clipboard.writeText(inviteUrl()); window.toast?.("Lien d'invitation copié !"); }
-      catch { prompt("Copie ce lien :", inviteUrl()); }
+      try { await navigator.clipboard.writeText(inviteUrl()); window.toast?.(_("Lien d'invitation copié !")); }
+      catch { prompt(_("Copie ce lien :"), inviteUrl()); }
     });
     $("#duel-themes").addEventListener("click", (e) => {
       const b = e.target.closest(".tchip"); if (!b || !isHost) return;
-      if (round && round.state !== "over") { window.toast?.("Les thèmes changeront à la prochaine manche"); }
+      if (round && round.state !== "over") { window.toast?.(_("Les thèmes changeront à la prochaine manche")); }
       const set = new Set(cfg.themes); set.has(b.dataset.k) ? set.delete(b.dataset.k) : set.add(b.dataset.k);
       setCfg({ themes: [...set] });
     });
     $("#duel-themes-all").addEventListener("click", () => isHost && setCfg({ themes: [] }));
     $("#duel-mystery").addEventListener("change", (e) => isHost && setCfg({ mystery: e.target.checked }));
     $("#duel-nohints").addEventListener("change", (e) => isHost && setCfg({ noHints: e.target.checked }));
-    $("#duel-mode").innerHTML = Object.entries(MODES).map(([k, m]) => `<option value="${k}">${m.label}</option>`).join("");
+    $("#duel-mode").innerHTML = Object.entries(MODES).map(([k, m]) => `<option value="${k}">${_(m.label)}</option>`).join("");
     $("#duel-mode").value = "g30";
     window.addEventListener("pagehide", () => { if (code && links.length) { if (isHost) pub("meta", null, { retain: true }); else pub("host", { t: "bye", from: myId }); } });
     window.addEventListener("beforeunload", (e) => { if (code && round && round.state !== "over") { e.preventDefault(); e.returnValue = ""; } });

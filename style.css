@@ -323,3 +323,18 @@ dialog form { margin-top: 12px; text-align: center; }
 .tchip:disabled { cursor: default; opacity: .8; }
 .tchip:disabled[aria-pressed="false"] { display: none; }
 .check { display: flex; gap: 8px; align-items: center; font-size: 13.5px; cursor: pointer; }
+
+/* ---------- deux colonnes à défilement indépendant (bureau) ---------- */
+@media (min-width: 901px) {
+  html, body { height: 100%; }
+  body { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+  .top, .themes, .foot { flex: none; width: 100%; box-sizing: border-box; }
+  .foot { padding-top: 6px; padding-bottom: 10px; }
+  .layout { flex: 1 1 auto; min-height: 0; width: 100%; box-sizing: border-box; padding-bottom: 6px; align-items: stretch; }
+  .sheet, .panel { min-height: 0; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+  .sheet { min-height: 0; }
+  .panel { position: static; padding-right: 4px; padding-bottom: 8px; }
+}
+.duel-themes.tall { max-height: 52vh; }
+.lang-btn { font-size: 12.5px; letter-spacing: .04em; }
+.chip[data-theme="custom"] { border-style: dashed; }

@@ -11,15 +11,18 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
-DIM = int(__import__("os").environ.get("DIM", 128))
+import os
+LANG = os.environ.get("LANG_CODE", "fr")
+DATA = ROOT / "data" if LANG == "fr" else ROOT / "data" / LANG
+DIM = int(os.environ.get("DIM", 128))
 TOP = 50000
-WORD_RE = re.compile(r"^[a-zàâäçéèêëîïôöùûüÿœæñ]+(?:-[a-zàâäçéèêëîïôöùûüÿœæñ]+)*$")
+WORD_RE = re.compile(r"^[a-zàâäçéèêëîïôöùûüÿœæñ]+(?:-[a-zàâäçéèêëîïôöùûüÿœæñ]+)*$" if LANG == "fr" else r"^[a-z]+(?:-[a-z]+)*$")
 TOKEN_RE = re.compile(r"[A-Za-zÀ-ÖØ-öø-ÿœŒæÆ]+(?:-[A-Za-zÀ-ÖØ-öø-ÿœŒæÆ]+)*")
 
 
 def article_words():
     words = set()
-    for f in (ROOT / "data" / "articles").glob("*.json"):
+    for f in (DATA / "articles").glob("*.json"):
         for art in json.loads(f.read_text(encoding="utf-8")):
             texts = [art["title"]] + [p["t"] for p in art["paras"]]
             for t in texts:
@@ -64,15 +67,15 @@ def main(path):
     Y /= np.linalg.norm(Y, axis=1, keepdims=True) + 1e-8
     # échelle par vecteur (le navigateur renormalise de toute façon) : meilleure précision en int8
     Q = np.clip(np.round(Y * (127 / np.abs(Y).max(axis=1, keepdims=True))), -127, 127).astype(np.int8)
-    (ROOT / "data" / "vectors.bin").write_bytes(Q.tobytes())
-    (ROOT / "data" / "vocab.txt").write_text("\n".join(words), encoding="utf-8", newline="\n")
-    (ROOT / "data" / "vectors.json").write_text(json.dumps({"dim": DIM, "count": len(words)}))
+    (DATA / "vectors.bin").write_bytes(Q.tobytes())
+    (DATA / "vocab.txt").write_text("\n".join(words), encoding="utf-8", newline="\n")
+    (DATA / "vectors.json").write_text(json.dumps({"dim": DIM, "count": len(words)}))
 
     # petit contrôle qualité
     Qf = Q.astype(np.float32)
     Qf /= np.linalg.norm(Qf, axis=1, keepdims=True)
     idx = {w: i for i, w in enumerate(words)}
-    for probe in ["chat", "roi", "volcan", "football", "fromage", "planète"]:
+    for probe in (["chat", "roi", "volcan", "football", "fromage", "planète"] if LANG == "fr" else ["cat", "king", "volcano", "football", "cheese", "planet"]):
         if probe in idx:
             sims = Qf @ Qf[idx[probe]]
             top = np.argsort(-sims)[1:9]
