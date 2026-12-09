@@ -29,8 +29,35 @@ const NUM_WORDS = {
   million: 1000000, millions: 1000000, milliard: 1000000000, milliards: 1000000000,
 };
 const NUM_SPACE = /[\s  ]/g;
-/** Clé d'un nombre (« 16 500 », « 16500 », « seize ») ou null. */
+/** Chiffres romains de 1 à 39 (I, V, X) : « XIX », « XIXe », « IV », « xx ». Évite « vie », « mi », « dix »… */
+const ROMAN_RE = /^(X{0,3})(IX|IV|V?I{0,3})$/;
+function romanValue(tok) {
+  const m = tok.match(/^([IVXivx]+)(e|er|ère|ème|ᵉ)?$/);
+  if (!m) return null;
+  const base = m[1], up = base.toUpperCase();
+  if (m[2] && base !== up) return null;           // « vie » n'est pas VI + e
+  if (!up || !ROMAN_RE.test(up)) return null;
+  if (up.length === 1 && !(base === up && (up === "V" || up === "X"))) return null; // « i », « v », « x » seuls : trop ambigus
+  const v = { I: 1, V: 5, X: 10 };
+  let n = 0;
+  for (let i = 0; i < up.length; i++) n += v[up[i]] < (v[up[i + 1]] || 0) ? -v[up[i]] : v[up[i]];
+  return n;
+}
+/** Proximité (0 à 1, comparable aux similarités de mots) entre deux nombres : 1950 ↔ 1960 chauffe, 1950 ↔ 1250 non. */
+function numSim(a, b) {
+  const d = Math.abs(a - b);
+  if (a >= 1000 && a <= 2100 && b >= 1000 && b <= 2100) { // années : écart absolu
+    for (const [lim, s] of [[2, 0.85], [5, 0.78], [10, 0.7], [20, 0.6], [50, 0.5], [100, 0.42], [200, 0.36]]) if (d <= lim) return s;
+    return 0;
+  }
+  const r = d / Math.max(Math.abs(a), Math.abs(b), 1);
+  for (const [lim, s] of [[0.02, 0.85], [0.05, 0.75], [0.1, 0.65], [0.25, 0.55], [0.5, 0.45], [0.75, 0.36]]) if (r <= lim) return s;
+  return 0;
+}
+/** Clé d'un nombre (« 16 500 », « 16500 », « seize », « XIXe ») ou null. */
 function numberKey(word) {
+  const rv = romanValue(word);
+  if (rv) return "#" + rv;
   const f = fold(word);
   if (/^\d[\d\s  ]*$/.test(f)) return "#" + f.replace(NUM_SPACE, "").replace(/^0+(?=\d)/, "");
   if (f in NUM_WORDS) return "#" + NUM_WORDS[f];
@@ -307,7 +334,7 @@ const Game = {
     if (!Vec.ready) return;
     for (const g of this.groups.values()) {
       if (g.vec !== undefined) continue;
-      g.vec = isNum(g.sample) ? null : Vec.get(g.sample);
+      g.vec = g.key[0] === "#" ? null : Vec.get(g.sample);
     }
   },
   onVectorsReady() {
@@ -317,7 +344,23 @@ const Game = {
     this.renderHistory();
   },
 
-  applyNear(word, entry) {
+  /** Nombre (chiffres, lettres ou romain) absent du texte : on chauffe les nombres proches (1960 → 1950). */
+  applyNumberNear(key, word, entry) {
+    const val = +key.slice(1);
+    let best = 0;
+    for (const g of this.groups.values()) {
+      if (g.found || g.key[0] !== "#") continue;
+      const s = numSim(val, +g.key.slice(1));
+      if (s > best) best = s;
+      if (s >= NEAR_MIN && (!g.best || s > g.best.sim)) {
+        g.best = { word, sim: s };
+        for (const el of g.tokens) this.paintNear(el, g.best);
+      }
+    }
+    entry.heat = best > 0 ? best : null;
+  },
+  applyNear(word, entry, key) {
+    if (key && key[0] === "#") { this.applyNumberNear(key, word, entry); return true; }
     const v = Vec.get(word);
     if (!v) { entry.heat = null; return false; }
     let best = 0;
@@ -363,10 +406,10 @@ const Game = {
       const lw = word.toLowerCase();
       if (STOP.has(lw)) { if (!silent) this.feedback(`« ${word} » est déjà affiché partout.`, "bad"); continue; }
       const key = familyKey(word);
-      const dup = this.guesses.find((h) => familyKey(h.word) === key);
+      const dup = this.guesses.find((h) => (h.key ?? familyKey(h.word)) === key);
       if (dup) { if (!silent) { this.feedback(`Déjà essayé : « ${dup.word} ».`, "bad"); this.highlight(dup); } continue; }
       const g = this.groups.get(key);
-      const entry = { word: lw, hits: 0, heat: null, n: this.guesses.length + 1 };
+      const entry = { word: lw, key, isNum: key[0] === "#", hits: 0, heat: null, n: this.guesses.length + 1 };
       if (g && !g.found) entry.hits = this.reveal(key, lw, silent);
       else if (g && g.found) entry.hits = g.tokens.length;
       // verbe à l'infinitif : dévoile aussi toutes ses formes conjuguées (être → est, sont, était, fut…)
@@ -377,7 +420,7 @@ const Game = {
           if (cg.tokens.some((el) => conj.has(fold(el._word)))) entry.hits += this.reveal(cg.key, lw, silent);
         }
       }
-      const known = this.applyNear(lw, entry);
+      const known = this.applyNear(entry.isNum ? word : lw, entry, key);
       if (!entry.hits && !known && Vec.ready && !numberKey(word)) {
         if (!silent) this.feedback(`« ${word} » : mot inconnu.`, "bad");
         continue;
@@ -444,7 +487,7 @@ const Game = {
     ol.innerHTML = list.map((h) => {
       let res;
       if (h.hits) res = `<span class="hits">× ${h.hits}</span>`;
-      else if (h.heat == null) res = numberKey(h.word) ? `<span class="muted">absent</span>` : `<span class="muted">…</span>`;
+      else if (h.heat == null) res = (h.isNum ?? !!numberKey(h.word)) ? `<span class="muted">absent</span>` : `<span class="muted">…</span>`;
       else {
         const w = Math.max(0.04, Math.min(1, (h.heat - SHOW_HEAT_MIN) / (0.8 - SHOW_HEAT_MIN)));
         const col = heatColor(h.heat);
@@ -572,7 +615,7 @@ const Game = {
     const a = this.art;
     if (kind === "word") {
       // un mot caché hors titre, de préférence fréquent et assez long
-      const open = [...this.groups.values()].filter((g) => !g.found && !g.inTitle && g.count > 0 && !isNum(g.sample));
+      const open = [...this.groups.values()].filter((g) => !g.found && !g.inTitle && g.count > 0 && g.key[0] !== "#");
       let cands = open.filter((g) => g.sample.length >= 6);
       if (!cands.length) cands = open.filter((g) => g.sample.length > 3);
       if (!cands.length) { toast("Plus aucun mot à dévoiler hors titre"); return; }
@@ -598,9 +641,13 @@ const Game = {
       this.spent += COST[kind];
       document.querySelector(`.hint[data-hint="${kind}"]`).disabled = true;
       if (kind === "desc") {
-        const n = this.revealFirstSentence(silent);
-        add(a.desc ? `<b>Définition :</b> ${escapeHtml(a.desc)}` : "<b>Début du texte dévoilé</b>");
-        if (n && !silent) this.feedback(`Début du texte : ${n} mot${n > 1 ? "s" : ""} dévoilé${n > 1 ? "s" : ""}.`, "good");
+        // la définition reste telle quelle ; si elle n'apprend presque rien (générique ou déjà dans le texte), on la complète
+        const weak = this.descIsWeak();
+        add(a.desc ? `<b>Définition :</b> ${escapeHtml(a.desc)}` : "<b>Définition :</b> <i>aucune description disponible</i>");
+        if (weak) {
+          const n = this.revealFirstSentence(silent);
+          add(`<i class="muted">Définition peu parlante : la 1ʳᵉ phrase du texte est dévoilée en complément${n ? ` (${n} mot${n > 1 ? "s" : ""})` : ""}.</i>`);
+        }
       }
       if (kind === "letter") {
         const initials = this.titleGroups.map((g) => `<b>${escapeHtml(g.sample[0].toUpperCase())}</b>… (${g.sample.length})`).join(" · ");
@@ -613,6 +660,21 @@ const Game = {
     }
     this.hintsUsed++;
     if (!silent) { this.updateProgress(); this.save(); this.renderHistory(); }
+  },
+
+  /** Description Wikipédia peu utile : absente, très courte, ou faite de mots que le texte montre déjà. */
+  descIsWeak() {
+    const d = this.art.desc;
+    if (!d) return true;
+    const words = (d.match(/[\p{L}\d]+/gu) || []).filter((w) => /\d/.test(w) || (w.length > 3 && !STOP.has(w.toLowerCase())));
+    if (words.length < 2) return true;
+    // un mot de la description déjà trouvé, ou très présent dans le texte, n'apprend rien de neuf (les nombres, si)
+    const known = words.filter((w) => {
+      if (/\d/.test(w)) return false;
+      const g = this.groups.get(familyKey(w));
+      return g && !g.inTitle && (g.found || g.count >= 3);
+    }).length;
+    return known / words.length >= 2 / 3;
   },
 
   /** Vecteur moyen des mots du titre (le « sujet »), null si les vecteurs ne sont pas prêts. */

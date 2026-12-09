@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=Inter:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=9">
 </head>
 <body>
 <header class="top">
@@ -81,7 +81,7 @@
       <div class="card-head"><h3>Coups de pouce</h3><span class="muted small" id="hint-count"></span></div>
       <div class="hints">
         <button class="hint" data-hint="word"><b>Dévoiler un mot</b><span>un mot lié au sujet</span></button>
-        <button class="hint" data-hint="desc"><b>Début du texte</b><span>la 1ʳᵉ phrase + la description</span></button>
+        <button class="hint" data-hint="desc"><b>Définition courte</b><span>la description Wikipédia</span></button>
         <button class="hint" data-hint="image"><b>Image</b><span>l'illustration de l'article</span></button>
         <button class="hint" data-hint="letter"><b>Initiales du titre</b><span>la 1ʳᵉ lettre de chaque mot</span></button>
       </div>
@@ -109,7 +109,7 @@
     <li>Si ton mot n'est pas dans le texte, il s'affiche dans les cases des mots qui en ont <b>un sens proche</b>. Plus la couleur est chaude, plus tu chauffes.</li>
     <li>Survole une case noire pour voir son nombre de lettres.</li>
     <li>À côté de chaque essai, la jauge 🧊 → 🌋 et le pourcentage indiquent à quel point il est proche du mot le plus proche du texte.</li>
-    <li>Chaque mot trouvé rapporte <b>⭐ 1 point</b> (2 s'il fait 7 lettres ou plus). Dépense-les en coups de pouce : un mot lié au sujet (3 ⭐), le début du texte (6 ⭐), l'image (10 ⭐, si l'article en a une), les initiales du titre (15 ⭐), la solution (20 ⭐, ou gratuite après 50 essais).</li>
+    <li>Chaque mot trouvé rapporte <b>⭐ 1 point</b> (2 s'il fait 7 lettres ou plus). Dépense-les en coups de pouce : un mot lié au sujet (3 ⭐), la définition (6 ⭐, complétée par le début du texte quand elle est trop vague), l'image (10 ⭐, si l'article en a une), les initiales du titre (15 ⭐), la solution (20 ⭐, ou gratuite après 50 essais).</li>
     <li>🕶️ <b>Thème mystère</b> : un article au hasard sans que le thème soit affiché, pour zéro spoil.</li>
     <li>⚔️ <b>Duel</b> : crée une room, envoie le lien, et le plus rapide gagne la manche.</li>
     <li>Joue autant de parties que tu veux, et envoie l'article à tes potes avec « Défier un ami ».</li>
@@ -162,8 +162,8 @@
 </dialog>
 
 <div class="toast" id="toast"></div>
-<script src="conj.js?v=8"></script>
-<script src="duel.js?v=8"></script>
-<script src="app.js?v=8"></script>
+<script src="conj.js?v=9"></script>
+<script src="duel.js?v=9"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>
