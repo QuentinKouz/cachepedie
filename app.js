@@ -8,7 +8,7 @@ const SHOW_HEAT_MIN = 0.2;  // en dessous, la jauge de chaleur reste vide
 // Points : chaque mot trouvé rapporte 1 ⭐ (2 s'il fait 7 lettres ou plus) ; les aides coûtent des points.
 const COST = { word: 3, desc: 6, image: 10, letter: 15, solution: 20 };
 const FREE_SOLUTION_AFTER = 50;
-const MAX_SENTENCE_WORDS = 12; // mots max dévoilés par la 1re phrase (indice « définition ») // la solution devient gratuite après ce nombre d'essais
+const MAX_SENTENCE_WORDS = 6;  // mots max dévoilés par la 1re phrase (indice « définition ») // la solution devient gratuite après ce nombre d'essais
 const wordPoints = (w) => (w.length >= 7 ? 2 : 1);
 const STOP = new Set((
   "le la les l un une des de du d et ou à au aux en dans par pour sur avec sans sous " +
@@ -646,8 +646,13 @@ const Game = {
         const weak = this.descIsWeak();
         add(a.desc ? `<b>Définition :</b> ${escapeHtml(a.desc)}` : "<b>Définition :</b> <i>aucune description disponible</i>");
         if (weak) {
-          const n = this.revealFirstSentence(silent);
-          add(`<i class="muted">Définition peu parlante : la 1ʳᵉ phrase du texte est dévoilée en complément${n ? ` (${n} mot${n > 1 ? "s" : ""})` : ""}.</i>`);
+          // description fabriquée à partir de la 1ʳᵉ phrase du texte (titre masqué), sans rien dévoiler dans la grille
+          const auto = this.autoDefinition();
+          if (auto) add(`<b>En clair :</b> ${escapeHtml(auto)}`);
+          else {
+            const n = this.revealFirstSentence(silent);
+            add(`<i class="muted">Définition peu parlante : le début du texte est dévoilé${n ? ` (${n} mot${n > 1 ? "s" : ""})` : ""}.</i>`);
+          }
         }
       }
       if (kind === "letter") {
@@ -661,6 +666,44 @@ const Game = {
     }
     this.hintsUsed++;
     if (!silent) { this.updateProgress(); this.save(); this.renderHistory(); }
+  },
+
+  /** Courte définition fabriquée : le cœur de la 1ʳᵉ phrase (« X est une série de jeux vidéo… » → « Une série de jeux vidéo… »), titre masqué. */
+  autoDefinition() {
+    const para = this.art.paras.find((p) => !p.h && p.t && p.t.length > 40);
+    if (!para) return "";
+    const clean = para.t.replace(/\([^()]*\)/g, " ").replace(/\[[^\]]*\]/g, " ").replace(/\s+/g, " ").trim();
+    // phrases (on ne coupe pas sur « J.-C. », « St. »… : il faut une majuscule derrière et 45 caractères au moins)
+    const sentences = []; let from = 0, r;
+    const m = /[.!?](?=\s+[A-ZÀ-ÖØ-Þ«"“])/g;
+    while ((r = m.exec(clean))) { if (r.index - from >= 45) { sentences.push(clean.slice(from, r.index)); from = r.index + 1; } }
+    sentences.push(clean.slice(from));
+    const titleKeys = new Set(this.titleGroups.map((g) => g.key));
+    const mask = (words) => words.map((w) => {
+      const core = w.match(/\p{L}+/u);
+      return core && titleKeys.has(familyKey(core[0])) ? w.replace(core[0], "▮".repeat(Math.min(core[0].length, 6))) : w;
+    }).join(" ").replace(/[,;:]+$/, "");
+    const finish = (txt) => { txt = txt.replace(/[.,;:\s]+$/, ""); return txt.charAt(0).toUpperCase() + txt.slice(1) + "…"; };
+    const descWords = new Set(((this.art.desc || "").match(/\p{L}{4,}/gu) || []).map((w) => familyKey(w)));
+    const novelty = (words) => {
+      const ws = words.join(" ").match(/\p{L}{4,}/gu) || [];
+      return ws.length ? ws.filter((w) => !descWords.has(familyKey(w))).length / ws.length : 0;
+    };
+    // 1) le cœur de la 1ʳᵉ phrase : ce qui suit « est / désigne / fut… »
+    let t = sentences[0].trim();
+    const d = t.match(/\b(?:est|était|sont|étaient|fut|désigne|désignent|désignait|se définit comme|constitue)\s+(.+)$/i);
+    if (d) t = d[1];
+    let words = t.split(" ");
+    const cut = words.findIndex((w, i) => i >= 4 && (/[,;:]$/.test(w) || /^(qui|que|dont|où|laquelle|lequel)$/i.test(w)));
+    if (cut > 0) words = words.slice(0, cut + (/[,;:]$/.test(words[cut]) ? 1 : 0));
+    words = words.slice(0, 14);
+    if (words.length >= 3 && novelty(words) >= 0.5) return finish(mask(words));
+    // 2) trop proche de la description Wikipédia : on prend ce que la phrase raconte ensuite, puis la phrase suivante
+    const rest = t.split(" ").slice(words.length).join(" ").replace(/^[,;:\s]+/, "").split(" ").slice(0, 14);
+    if (rest.length >= 4 && novelty(rest) >= 0.5) return finish(mask(rest));
+    const next = (sentences[1] || "").trim().split(" ").slice(0, 14);
+    if (next.length >= 4) return finish(mask(next));
+    return words.length >= 3 ? finish(mask(words)) : "";
   },
 
   /** Description Wikipédia peu utile : absente, très courte, ou faite de mots que le texte montre déjà. */
