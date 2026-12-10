@@ -213,6 +213,7 @@ const Game = {
 
   async init() {
     translateStatic();
+    $("#btn-lang").hidden = !EN_READY;
     $("#btn-lang").textContent = LANG === "en" ? "FR" : "EN";
     $("#btn-lang").title = LANG === "en" ? "Passer en français" : "Switch to English";
     $("#btn-lang").addEventListener("click", () => {

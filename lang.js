@@ -2,7 +2,9 @@
 /* Langue du jeu : « fr » (défaut) ou « en ». Choisie avec ?lang=… (mémorisée), sinon la dernière choisie, sinon celle du navigateur.
    Le français sert de clé : _("texte français") renvoie la traduction anglaise quand la langue est « en ». */
 
+const EN_READY = false; // passer à true quand data/en/ est publié
 const LANG = (() => {
+  if (!EN_READY) return "fr";
   const p = new URLSearchParams(location.search).get("lang");
   if (p === "en" || p === "fr") { try { localStorage.setItem("cpd:lang", JSON.stringify(p)); } catch { /* */ } return p; }
   try { const s = JSON.parse(localStorage.getItem("cpd:lang") || "null"); if (s === "en" || s === "fr") return s; } catch { /* */ }
