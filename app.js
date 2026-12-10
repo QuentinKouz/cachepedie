@@ -582,7 +582,7 @@ const Game = {
     const pts = this.points;
     const gained = this._lastPts !== undefined && pts > this._lastPts;
     this._lastPts = pts;
-    $("#hint-count").innerHTML = `<span class="points${gained ? " bump" : ""}" title="${_("1 ⭐ par mot trouvé, 2 ⭐ pour un mot de 7 lettres ou plus")}">⭐ ${_(pts > 1 ? "{n} points" : "{n} point", { n: pts })}</span>`;
+    $("#hint-count").innerHTML = `<span class="points${gained ? " bump" : ""}" title="${_("1 ⭐ par mot trouvé, 2 ⭐ pour un mot de 7 lettres ou plus")}">⭐ ${_(pts > 1 || (LANG === "en" && pts !== 1) ? "{n} points" : "{n} point", { n: pts })}</span>`;
     document.querySelectorAll(".hint").forEach((b) => {
       const kind = b.dataset.hint;
       const desc = b.querySelector("span");

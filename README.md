@@ -1,8 +1,10 @@
 # Cachépédie
 
-Jeu de devinette : un article Wikipédia (en français) est caché, il faut retrouver son titre en proposant des mots.
+Jeu de devinette : un article Wikipédia (en français ou en anglais) est caché, il faut retrouver son titre en proposant des mots.
 
 - **Thèmes au choix** : animaux, pays & villes, histoire, sciences, cinéma, musique, sport, cuisine, monuments, mythes, inventions, jeux…
+- **Français ou anglais** : bouton EN / FR en haut de la page (articles et proximité propres à chaque langue).
+- **Ma sélection** 🎛️ : mélange plusieurs thèmes de ton choix.
 - **Autant de parties que tu veux**, pas une seule par jour.
 - **Proximité sémantique** : un mot absent du texte s'affiche dans les cases des mots au sens proche (vecteurs fastText français), avec une couleur qui chauffe.
 - **Pluriels et féminins acceptés** (cheval → chevaux, lion → lionne, acteur → actrice…).
@@ -27,8 +29,15 @@ puis ouvrir http://localhost:8000
 ```
 python tools/build_articles.py                 # articles listés dans tools/themes_source.json
 python tools/build_vectors.py cc.fr.200k.vec   # vecteurs (200 000 premières lignes de cc.fr.300.vec.gz)
+
+# version anglaise (data/en/) : LANG_CODE=en
+python tools/make_en_catalog.py
+LANG_CODE=en python tools/build_articles.py
+LANG_CODE=en python tools/build_vectors.py cc.en.200k.vec
 ```
 
 Pour ajouter des articles ou un thème : éditer `tools/themes_source.json`, supprimer le fichier `data/articles/<thème>.json` concerné, puis relancer les deux scripts (dans cet ordre).
 
 Textes : Wikipédia, licence CC BY-SA 4.0. Vecteurs : fastText (Facebook AI), CC BY-SA 3.0.
+
+Après un changement dans `data/`, incrémenter `DV` dans `lang.js`.

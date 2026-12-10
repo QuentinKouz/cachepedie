@@ -1,0 +1,157 @@
+{
+ "animaux": {
+  "label": "Animals",
+  "emoji": "🦊",
+  "count": 156
+ },
+ "geographie": {
+  "label": "Countries & cities",
+  "emoji": "🌍",
+  "count": 213
+ },
+ "histoire": {
+  "label": "Historical figures",
+  "emoji": "👑",
+  "count": 173
+ },
+ "sciences": {
+  "label": "Science",
+  "emoji": "🔬",
+  "count": 159
+ },
+ "corps": {
+  "label": "Human body & health",
+  "emoji": "🫀",
+  "count": 130
+ },
+ "cinema": {
+  "label": "Movies, series & comics",
+  "emoji": "🎬",
+  "count": 166
+ },
+ "musique": {
+  "label": "Music",
+  "emoji": "🎸",
+  "count": 164
+ },
+ "sport": {
+  "label": "Sports",
+  "emoji": "⚽",
+  "count": 165
+ },
+ "cuisine": {
+  "label": "Food & cooking",
+  "emoji": "🥐",
+  "count": 208
+ },
+ "monuments": {
+  "label": "Monuments & places",
+  "emoji": "🗼",
+  "count": 155
+ },
+ "mythologie": {
+  "label": "Myths & legends",
+  "emoji": "⚡",
+  "count": 167
+ },
+ "objets": {
+  "label": "Inventions & objects",
+  "emoji": "💡",
+  "count": 178
+ },
+ "jeux": {
+  "label": "Video games & games",
+  "emoji": "🎮",
+  "count": 188
+ },
+ "litterature": {
+  "label": "Literature",
+  "emoji": "📚",
+  "count": 168
+ },
+ "celebrites": {
+  "label": "Celebrities",
+  "emoji": "⭐",
+  "count": 178
+ },
+ "france": {
+  "label": "France",
+  "emoji": "🇫🇷",
+  "count": 91
+ },
+ "espace": {
+  "label": "Space",
+  "emoji": "🚀",
+  "count": 86
+ },
+ "animation": {
+  "label": "Cartoons & comics",
+  "emoji": "📺",
+  "count": 90
+ },
+ "marques": {
+  "label": "Brands & companies",
+  "emoji": "🏷️",
+  "count": 95
+ },
+ "metiers": {
+  "label": "Jobs",
+  "emoji": "🧑‍🔧",
+  "count": 87
+ },
+ "fetes": {
+  "label": "Holidays & traditions",
+  "emoji": "🎉",
+  "count": 76
+ },
+ "series": {
+  "label": "TV series",
+  "emoji": "🍿",
+  "count": 90
+ },
+ "television": {
+  "label": "Television & radio",
+  "emoji": "📡",
+  "count": 84
+ },
+ "aviation": {
+  "label": "Aviation",
+  "emoji": "✈️",
+  "count": 98
+ },
+ "transports": {
+  "label": "Transport",
+  "emoji": "🚆",
+  "count": 87
+ },
+ "art": {
+  "label": "Art & painting",
+  "emoji": "🎨",
+  "count": 107
+ },
+ "informatique": {
+  "label": "Computing & internet",
+  "emoji": "💻",
+  "count": 111
+ },
+ "nature": {
+  "label": "Nature & landscapes",
+  "emoji": "🌿",
+  "count": 115
+ },
+ "guerres": {
+  "label": "Wars & battles",
+  "emoji": "⚔️",
+  "count": 112
+ },
+ "religions": {
+  "label": "Religions & beliefs",
+  "emoji": "🕊️",
+  "count": 111
+ },
+ "mode": {
+  "label": "Fashion & beauty",
+  "emoji": "👗",
+  "count": 113
+ }
+}

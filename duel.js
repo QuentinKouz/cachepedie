@@ -341,7 +341,7 @@ const Duel = (() => {
         <span class="pname">${p.solved ? "✅" : p.gaveUp ? "🏳️" : busy ? "⏳" : "👤"} ${esc(p.name)}${id === myId ? ` <i>(${_("toi")})</i>` : ""}</span>
         <span class="pscore">${p.score} pts</span>
         <span class="pbar"><i style="width:${p.pct || 0}%"></i></span>
-        <span class="pmeta">${busy || round ? `${p.pct || 0} % · ${_(p.n > 1 ? "{n} essais" : "{n} essai", { n: p.n || 0 })}${p.solved && p.ms != null ? ` · ${fmt(p.ms)}` : ""}` : _("prêt")}</span>
+        <span class="pmeta">${busy || round ? `${p.pct || 0} % · ${_(p.n > 1 || (LANG === "en" && p.n !== 1) ? "{n} essais" : "{n} essai", { n: p.n || 0 })}${p.solved && p.ms != null ? ` · ${fmt(p.ms)}` : ""}` : _("prêt")}</span>
       </li>`).join("");
     renderStatus();
   }

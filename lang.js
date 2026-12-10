@@ -2,7 +2,7 @@
 /* Langue du jeu : « fr » (défaut) ou « en ». Choisie avec ?lang=… (mémorisée), sinon la dernière choisie, sinon celle du navigateur.
    Le français sert de clé : _("texte français") renvoie la traduction anglaise quand la langue est « en ». */
 
-const EN_READY = false; // passer à true quand data/en/ est publié
+const EN_READY = true; // data/en/ publié
 const LANG = (() => {
   if (!EN_READY) return "fr";
   const p = new URLSearchParams(location.search).get("lang");
@@ -11,7 +11,7 @@ const LANG = (() => {
   return /^en/i.test(navigator.language || "") ? "en" : "fr";
 })();
 const DATA = LANG === "en" ? "data/en/" : "data/";
-const DV = 3; // version des données : à incrémenter quand data/ change (cache navigateur / GitHub Pages)
+const DV = 5; // version des données : à incrémenter quand data/ change (cache navigateur / GitHub Pages)
 const WIKI = LANG === "en" ? "https://en.wikipedia.org/wiki/" : "https://fr.wikipedia.org/wiki/";
 document.documentElement.lang = LANG;
 
@@ -105,6 +105,7 @@ const EN = {
   "toi": "you",
   "prêt": "ready",
   "{n} thèmes": "{n} themes",
+  "{n} essais": "{n} guesses", "{n} essai": "{n} guess",
   "🕶️ caché": "🕶️ hidden",
   "🚫 sans indices": "🚫 no hints",
   "Choisis un thème et un mode, puis lance la manche.": "Pick themes and a mode, then start the round.",
@@ -219,6 +220,8 @@ function translateStatic() {
       if (v && Object.prototype.hasOwnProperty.call(EN, v)) el.setAttribute(a, EN[v]);
     }
   }
+  const wiki = document.querySelector('.foot a[href="https://fr.wikipedia.org"]');
+  if (wiki) wiki.href = "https://en.wikipedia.org";
   const help = document.querySelector("#dlg-help ul");
   if (help) help.innerHTML = HELP_EN;
   const meta = document.querySelector('meta[name="description"]');
